@@ -1,0 +1,137 @@
+[
+  {
+    "id": "pectoralis_major",
+    "name": "胸大肌",
+    "enName": "Pectoralis Major",
+    "category": "chest",
+    "categoryLabel": "胸部",
+    "defaultCamera": "front",
+    "description": "负责肩关节水平内收与屈曲，是推类动作核心发力肌群。"
+  },
+  {
+    "id": "deltoid_anterior",
+    "name": "三角肌前束",
+    "enName": "Anterior Deltoid",
+    "category": "shoulders",
+    "categoryLabel": "肩部",
+    "defaultCamera": "front",
+    "description": "协同完成肩部前屈与上推，在卧推和站姿推举中高度参与。"
+  },
+  {
+    "id": "deltoid_lateral",
+    "name": "三角肌中束",
+    "enName": "Lateral Deltoid",
+    "category": "shoulders",
+    "categoryLabel": "肩部",
+    "defaultCamera": "front",
+    "description": "主导肩关节外展，决定肩部横向轮廓与过顶推举稳定性。"
+  },
+  {
+    "id": "deltoid_posterior",
+    "name": "三角肌后束",
+    "enName": "Posterior Deltoid",
+    "category": "shoulders",
+    "categoryLabel": "肩部",
+    "defaultCamera": "back",
+    "description": "负责肩关节水平外展与后伸，在划船与下拉末端协助收紧上背。"
+  },
+  {
+    "id": "biceps_brachii",
+    "name": "肱二头肌",
+    "enName": "Biceps Brachii",
+    "category": "arms",
+    "categoryLabel": "手臂",
+    "defaultCamera": "front",
+    "description": "主导肘关节屈曲与前臂旋后，在弯举及垂直/水平拉动作中发力。"
+  },
+  {
+    "id": "triceps_brachii",
+    "name": "肱三头肌",
+    "enName": "Triceps Brachii",
+    "category": "arms",
+    "categoryLabel": "手臂",
+    "defaultCamera": "back",
+    "description": "主导肘关节伸展，负责所有水平推与垂直推类动作的锁定推起。"
+  },
+  {
+    "id": "forearm_flexors",
+    "name": "前臂屈肌群",
+    "enName": "Forearm Flexors",
+    "category": "arms",
+    "categoryLabel": "手臂",
+    "defaultCamera": "front",
+    "description": "维持握力稳定并辅助屈肘与腕关节控制。"
+  },
+  {
+    "id": "latissimus_dorsi",
+    "name": "背阔肌",
+    "enName": "Latissimus Dorsi",
+    "category": "back",
+    "categoryLabel": "背部",
+    "defaultCamera": "back",
+    "description": "背部面积最大的肌群，主导肩内收与肩伸，是下拉与划船的核心引擎。"
+  },
+  {
+    "id": "trapezius_mid_lower",
+    "name": "中下斜方肌与菱形肌",
+    "enName": "Mid/Lower Traps & Rhomboids",
+    "category": "back",
+    "categoryLabel": "背部",
+    "defaultCamera": "back",
+    "description": "控制肩胛骨后缩、下沉与上回旋，为推拉动作提供稳固肩胛支点。"
+  },
+  {
+    "id": "erector_spinae",
+    "name": "竖脊肌",
+    "enName": "Erector Spinae",
+    "category": "back",
+    "categoryLabel": "背部",
+    "defaultCamera": "back",
+    "description": "沿脊柱两侧纵行分布，在深蹲、硬拉与划船中抗躯干屈曲、维持脊柱中立。"
+  },
+  {
+    "id": "rectus_abdominis",
+    "name": "腹直肌",
+    "enName": "Rectus Abdominis",
+    "category": "core",
+    "categoryLabel": "核心",
+    "defaultCamera": "front",
+    "description": "建立腹内压、抗脊柱超伸与传导上下肢力量，是核心稳定的核心表层肌群。"
+  },
+  {
+    "id": "gluteus_maximus",
+    "name": "臀大肌",
+    "enName": "Gluteus Maximus",
+    "category": "legs",
+    "categoryLabel": "臀腿",
+    "defaultCamera": "back",
+    "description": "人体最强劲的伸髋肌群，主导深蹲起身、硬拉锁髋与骨盆后倾稳定。"
+  },
+  {
+    "id": "quadriceps",
+    "name": "股四头肌",
+    "enName": "Quadriceps Femoris",
+    "category": "legs",
+    "categoryLabel": "臀腿",
+    "defaultCamera": "front",
+    "description": "大腿前侧四束肌群，主导膝关节伸展与下蹲阶段的离心减速控制。"
+  },
+  {
+    "id": "hamstrings",
+    "name": "腘绳肌",
+    "enName": "Hamstrings",
+    "category": "legs",
+    "categoryLabel": "臀腿",
+    "defaultCamera": "back",
+    "description": "大腿后侧肌群，协同臀大肌完成髋铰链伸髋并动态稳定膝关节。"
+  },
+  {
+    "id": "calves",
+    "name": "小腿三头肌（腓肠肌/比目鱼肌）",
+    "enName": "Gastrocnemius & Soleus",
+    "category": "legs",
+    "categoryLabel": "臀腿",
+    "defaultCamera": "back",
+    "description": "负责踝关节跖屈与站姿复合动作中的下肢重心微调稳定。"
+  }
+]

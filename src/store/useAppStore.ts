@@ -1,0 +1,146 @@
+import { create } from 'zustand';
+import { EXERCISES, getExerciseById, getExercisesByMuscle, MUSCLE_BY_ID } from '../data/catalog';
+import type { CameraPreset, MeshValidationReport, PlaybackSpeed } from '../types/anatomy';
+
+interface AppState {
+  currentExerciseId: string;
+  filterMuscleId: string | null;
+  hoveredMuscleId: string | null;
+  selectedMuscleId: string | null;
+
+  isPlaying: boolean;
+  speed: PlaybackSpeed;
+  phase: number;
+
+  showSkeleton: boolean;
+  hideInactiveMuscles: boolean;
+  inactiveOpacity: number;
+
+  cameraPreset: CameraPreset;
+  cameraRequestNonce: number;
+
+  validationReport: MeshValidationReport | null;
+
+  selectExercise: (exerciseId: string) => void;
+  setFilterMuscle: (muscleId: string | null) => void;
+  setHoveredMuscle: (muscleId: string | null) => void;
+  selectMuscle: (muscleId: string | null, focusCamera?: boolean) => void;
+
+  togglePlaying: () => void;
+  setPlaying: (playing: boolean) => void;
+  setSpeed: (speed: PlaybackSpeed) => void;
+  setPhase: (phase: number, pausePlayback?: boolean) => void;
+
+  setShowSkeleton: (show: boolean) => void;
+  setHideInactiveMuscles: (hide: boolean) => void;
+  setInactiveOpacity: (opacity: number) => void;
+
+  setCameraPreset: (preset: CameraPreset) => void;
+  setValidationReport: (report: MeshValidationReport) => void;
+}
+
+const initialExercise = EXERCISES[0];
+if (!initialExercise) {
+  throw new Error('At least one exercise must be configured in exercises.json');
+}
+
+export const useAppStore = create<AppState>((set, get) => ({
+  currentExerciseId: initialExercise.id,
+  filterMuscleId: null,
+  hoveredMuscleId: null,
+  selectedMuscleId: null,
+
+  isPlaying: true,
+  speed: 1,
+  phase: 0,
+
+  showSkeleton: true,
+  hideInactiveMuscles: false,
+  inactiveOpacity: 0.18,
+
+  cameraPreset: initialExercise.defaultCamera,
+  cameraRequestNonce: 0,
+
+  validationReport: null,
+
+  selectExercise: (exerciseId) => {
+    const exercise = getExerciseById(exerciseId);
+    set((state) => ({
+      currentExerciseId: exercise.id,
+      phase: 0,
+      selectedMuscleId: null,
+      hoveredMuscleId: null,
+      cameraPreset: exercise.defaultCamera,
+      cameraRequestNonce: state.cameraRequestNonce + 1,
+    }));
+  },
+
+  setFilterMuscle: (muscleId) => {
+    if (!muscleId) {
+      set({ filterMuscleId: null });
+      return;
+    }
+    const matches = getExercisesByMuscle(muscleId);
+    const currentId = get().currentExerciseId;
+    const currentStillMatches = matches.some((ex) => ex.id === currentId);
+    const nextExercise = currentStillMatches ? getExerciseById(currentId) : matches[0];
+
+    set((state) => ({
+      filterMuscleId: muscleId,
+      selectedMuscleId: null,
+      currentExerciseId: nextExercise ? nextExercise.id : state.currentExerciseId,
+      phase: currentStillMatches ? state.phase : 0,
+      cameraPreset: nextExercise ? nextExercise.defaultCamera : state.cameraPreset,
+      cameraRequestNonce: currentStillMatches
+        ? state.cameraRequestNonce
+        : state.cameraRequestNonce + 1,
+    }));
+  },
+
+  setHoveredMuscle: (muscleId) => set({ hoveredMuscleId: muscleId }),
+
+  selectMuscle: (muscleId, focusCamera = false) => {
+    if (!muscleId) {
+      set({ selectedMuscleId: null });
+      return;
+    }
+    const muscle = MUSCLE_BY_ID[muscleId];
+    set((state) => ({
+      selectedMuscleId: muscleId,
+      cameraPreset: focusCamera && muscle ? muscle.defaultCamera : state.cameraPreset,
+      cameraRequestNonce: focusCamera && muscle ? state.cameraRequestNonce + 1 : state.cameraRequestNonce,
+    }));
+  },
+
+  togglePlaying: () => set((state) => ({ isPlaying: !state.isPlaying })),
+
+  setPlaying: (playing) => set({ isPlaying: playing }),
+
+  setSpeed: (speed) => set({ speed }),
+
+  setPhase: (phase, pausePlayback = false) => {
+    const normalized = ((phase % 1) + 1) % 1;
+    const clamped = phase === 1 ? 1 : normalized;
+    set((state) => ({
+      phase: clamped,
+      isPlaying: pausePlayback ? false : state.isPlaying,
+    }));
+  },
+
+  setShowSkeleton: (show) => set({ showSkeleton: show }),
+
+  setHideInactiveMuscles: (hide) => set({ hideInactiveMuscles: hide }),
+
+  setInactiveOpacity: (opacity) => {
+    const clamped = Math.max(0, Math.min(0.45, opacity));
+    set({ inactiveOpacity: clamped });
+  },
+
+  setCameraPreset: (preset) =>
+    set((state) => ({
+      cameraPreset: preset,
+      cameraRequestNonce: state.cameraRequestNonce + 1,
+    })),
+
+  setValidationReport: (report) => set({ validationReport: report }),
+}));
