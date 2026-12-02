@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { EyeOff, Bone, X, Loader2, AlertTriangle, Filter } from 'lucide-react';
+import { EyeOff, Bone, Layers, X, Loader2, AlertTriangle, Filter } from 'lucide-react';
 import { getExerciseById, MUSCLE_BY_ID, ROLE_SPECS } from '../../data/catalog';
 import { useAppStore } from '../../store/useAppStore';
 import type { CameraPreset } from '../../types/anatomy';
@@ -41,11 +41,13 @@ export function Viewport3D() {
   const selectedMuscleId = useAppStore((s) => s.selectedMuscleId);
   const showSkeleton = useAppStore((s) => s.showSkeleton);
   const hideInactiveMuscles = useAppStore((s) => s.hideInactiveMuscles);
+  const peelSuperficial = useAppStore((s) => s.peelSuperficial);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
 
   const setCameraPreset = useAppStore((s) => s.setCameraPreset);
   const setShowSkeleton = useAppStore((s) => s.setShowSkeleton);
   const setHideInactiveMuscles = useAppStore((s) => s.setHideInactiveMuscles);
+  const setPeelSuperficial = useAppStore((s) => s.setPeelSuperficial);
   const selectMuscle = useAppStore((s) => s.selectMuscle);
   const setFilterMuscle = useAppStore((s) => s.setFilterMuscle);
 
@@ -115,6 +117,20 @@ export function Viewport3D() {
           </button>
           <span className="text-slate-700">|</span>
           <button
+            id="toggle-peel-superficial-btn"
+            type="button"
+            onClick={() => setPeelSuperficial(!peelSuperficial)}
+            aria-pressed={peelSuperficial}
+            title="剥离表层大肌群为幽灵轮廓，清晰观察并点击深层肌群"
+            className={`flex items-center gap-1.5 font-medium transition ${
+              peelSuperficial ? 'text-sky-300' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>表层剥离</span>
+          </button>
+          <span className="text-slate-700">|</span>
+          <button
             id="toggle-hide-inactive-btn"
             type="button"
             onClick={() => setHideInactiveMuscles(!hideInactiveMuscles)}
@@ -124,10 +140,19 @@ export function Viewport3D() {
             }`}
           >
             <EyeOff className="w-3.5 h-3.5" />
-            <span>隐藏未参与肌群</span>
+            <span className="hidden sm:inline">隐藏未参与肌群</span>
+            <span className="sm:hidden">仅发力</span>
           </button>
         </div>
       </div>
+
+      {/* Superficial Peel Active Indicator */}
+      {peelSuperficial && !selectedMuscle && (
+        <div className="absolute top-16 left-3 glass-hud rounded-lg px-2.5 py-1 flex items-center gap-1.5 text-[11px] text-sky-300 z-10">
+          <Layers className="w-3.5 h-3.5 shrink-0" />
+          <span>表层已剥离（可直接点选深层肌群）</span>
+        </div>
+      )}
 
       {/* Loading / Error Indicator */}
       {status.loading && (
@@ -148,11 +173,20 @@ export function Viewport3D() {
       {selectedMuscle && (
         <div
           id="muscle-tooltip"
-          className="absolute top-16 left-3 glass-hud rounded-xl px-3.5 py-3 shadow-2xl text-xs max-w-[260px] z-10"
+          className="absolute top-16 left-3 glass-hud rounded-xl px-3.5 py-3 shadow-2xl text-xs max-w-[265px] z-10"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="font-bold text-sm text-slate-100 truncate">{selectedMuscle.name}</div>
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-sm text-slate-100 truncate">
+                  {selectedMuscle.name}
+                </span>
+                {selectedMuscle.layer === 'deep' && (
+                  <span className="shrink-0 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300 text-[10px] font-semibold">
+                    深层
+                  </span>
+                )}
+              </div>
               <div className="text-[11px] text-slate-400 truncate">{selectedMuscle.enName}</div>
             </div>
             <button

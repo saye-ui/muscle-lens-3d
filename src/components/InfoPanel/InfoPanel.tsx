@@ -1,4 +1,4 @@
-import { Crosshair, Info } from 'lucide-react';
+import { Crosshair, Info, Layers } from 'lucide-react';
 import {
   getExerciseById,
   getPhaseAtProgress,
@@ -30,6 +30,9 @@ export function InfoPanel() {
     exercise.phases.find((p) => p.id === activePhaseId) ?? exercise.phases[0]!;
   const roleSummary = getRoleSummary(exercise);
   const opacityPercent = Math.round(inactiveOpacity * 100);
+  const hasDeepMuscles = exercise.muscles.some(
+    (m) => MUSCLE_BY_ID[m.muscleId]?.layer === 'deep',
+  );
 
   return (
     <aside
@@ -89,12 +92,15 @@ export function InfoPanel() {
 
         {/* Participating Muscles List */}
         <div>
-          <div className="flex items-center justify-between mb-2.5">
+          <div className="flex items-center justify-between mb-2.5 gap-2">
             <h3 className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
               <Crosshair className="w-3.5 h-3.5 text-slate-400" />
-              <span>参与肌群详情（悬停高亮 · 点击转向最佳视角）</span>
+              <span>
+                参与肌群详情（悬停高亮 · 点击定位
+                {hasDeepMuscles ? ' · 深层自动剥离表层' : ''}）
+              </span>
             </h3>
-            <span className="text-[11px] font-mono text-slate-400">
+            <span className="text-[11px] font-mono text-slate-400 shrink-0">
               {exercise.muscles.length} 组肌群
             </span>
           </div>
@@ -107,6 +113,7 @@ export function InfoPanel() {
               const roleSpec = ROLE_SPECS[activation.role];
               const isSelected = selectedMuscleId === activation.muscleId;
               const isHovered = hoveredMuscleId === activation.muscleId;
+              const isDeep = muscle.layer === 'deep';
               const contractionDesc =
                 activation.phaseActions[currentPhase.id] ?? currentPhase.label;
 
@@ -131,10 +138,19 @@ export function InfoPanel() {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <div className="flex items-baseline gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <span className="font-semibold text-sm text-slate-100 truncate">
                         {muscle.name}
                       </span>
+                      {isDeep && (
+                        <span
+                          className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/25 text-sky-300 text-[10px] font-medium"
+                          title="点击自动开启表层剥离以查看深层肌群"
+                        >
+                          <Layers className="w-2.5 h-2.5" />
+                          <span>深层</span>
+                        </span>
+                      )}
                       <span className="text-[11px] text-slate-500 truncate hidden sm:inline">
                         {muscle.enName}
                       </span>
