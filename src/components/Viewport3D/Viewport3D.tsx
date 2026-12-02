@@ -1,0 +1,200 @@
+import { useCallback, useState } from 'react';
+import { Canvas } from '@react-three/fiber';
+import { EyeOff, Bone, X, Loader2, AlertTriangle, Filter } from 'lucide-react';
+import { getExerciseById, MUSCLE_BY_ID, ROLE_SPECS } from '../../data/catalog';
+import { useAppStore } from '../../store/useAppStore';
+import type { CameraPreset } from '../../types/anatomy';
+import { AnatomyScene } from './AnatomyScene';
+import { AnimationHud } from './AnimationHud';
+import { CameraRig } from './CameraRig';
+
+const CAMERA_BUTTONS: { preset: CameraPreset; label: string }[] = [
+  { preset: 'front', label: '正面' },
+  { preset: 'back', label: '背面' },
+  { preset: 'side', label: '侧面' },
+  { preset: 'iso', label: '45° 默认' },
+];
+
+const INITIAL_CAMERA = {
+  fov: 38,
+  near: 0.1,
+  far: 100,
+  position: [2.15, 1.52, 3.45] as [number, number, number],
+};
+
+const GL_CONFIG = {
+  antialias: true,
+  powerPreference: 'high-performance' as const,
+};
+
+export function Viewport3D() {
+  const [status, setStatus] = useState<{ loading: boolean; error: string | null }>({
+    loading: true,
+    error: null,
+  });
+
+  const handleStatusChange = useCallback((next: { loading: boolean; error: string | null }) => {
+    setStatus(next);
+  }, []);
+
+  const currentExerciseId = useAppStore((s) => s.currentExerciseId);
+  const selectedMuscleId = useAppStore((s) => s.selectedMuscleId);
+  const showSkeleton = useAppStore((s) => s.showSkeleton);
+  const hideInactiveMuscles = useAppStore((s) => s.hideInactiveMuscles);
+  const cameraPreset = useAppStore((s) => s.cameraPreset);
+
+  const setCameraPreset = useAppStore((s) => s.setCameraPreset);
+  const setShowSkeleton = useAppStore((s) => s.setShowSkeleton);
+  const setHideInactiveMuscles = useAppStore((s) => s.setHideInactiveMuscles);
+  const selectMuscle = useAppStore((s) => s.selectMuscle);
+  const setFilterMuscle = useAppStore((s) => s.setFilterMuscle);
+
+  const handlePointerMissed = useCallback(() => {
+    selectMuscle(null);
+  }, [selectMuscle]);
+
+  const exercise = getExerciseById(currentExerciseId);
+  const selectedMuscle = selectedMuscleId ? MUSCLE_BY_ID[selectedMuscleId] : null;
+  const selectedActivation = selectedMuscleId
+    ? exercise.muscles.find((m) => m.muscleId === selectedMuscleId)
+    : null;
+
+  return (
+    <section
+      aria-label="3D 人体骨骼肌肉视口"
+      className="relative w-full h-[55vh] lg:h-full lg:w-[60%] studio-viewport-bg overflow-hidden shrink-0 select-none"
+    >
+      <div className="w-full h-full cursor-grab active:cursor-grabbing">
+        <Canvas
+          shadows
+          dpr={[1, 2]}
+          camera={INITIAL_CAMERA}
+          gl={GL_CONFIG}
+          onPointerMissed={handlePointerMissed}
+        >
+          <AnatomyScene onStatusChange={handleStatusChange} />
+          <CameraRig />
+        </Canvas>
+      </div>
+
+      {/* Top Controls Overlay */}
+      <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
+        <div className="pointer-events-auto flex items-center gap-1 glass-hud rounded-xl p-1 shadow-lg text-xs">
+          {CAMERA_BUTTONS.map(({ preset, label }) => {
+            const active = cameraPreset === preset;
+            return (
+              <button
+                key={preset}
+                id={`cam-preset-${preset}`}
+                type="button"
+                onClick={() => setCameraPreset(preset)}
+                className={`px-2.5 py-1 rounded-lg font-medium transition-all duration-150 ${
+                  active
+                    ? 'bg-slate-100 text-slate-950 shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="pointer-events-auto flex items-center gap-2 glass-hud rounded-xl px-3 py-1.5 shadow-lg text-xs">
+          <button
+            id="toggle-skeleton-btn"
+            type="button"
+            onClick={() => setShowSkeleton(!showSkeleton)}
+            aria-pressed={showSkeleton}
+            className={`flex items-center gap-1.5 font-medium transition ${
+              showSkeleton ? 'text-slate-100' : 'text-slate-500 hover:text-slate-300'
+            }`}
+          >
+            <Bone className="w-3.5 h-3.5" />
+            <span>骨骼</span>
+          </button>
+          <span className="text-slate-700">|</span>
+          <button
+            id="toggle-hide-inactive-btn"
+            type="button"
+            onClick={() => setHideInactiveMuscles(!hideInactiveMuscles)}
+            aria-pressed={hideInactiveMuscles}
+            className={`flex items-center gap-1.5 font-medium transition ${
+              hideInactiveMuscles ? 'text-red-300' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <EyeOff className="w-3.5 h-3.5" />
+            <span>隐藏未参与肌群</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Loading / Error Indicator */}
+      {status.loading && (
+        <div className="absolute top-16 right-3 glass-hud rounded-lg px-3 py-1.5 flex items-center gap-2 text-xs text-slate-300 z-10">
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-red-400" />
+          <span>加载解剖模型与动作轨道...</span>
+        </div>
+      )}
+
+      {status.error && (
+        <div className="absolute top-16 right-3 bg-red-950/90 border border-red-500/40 rounded-lg px-3 py-2 flex items-center gap-2 text-xs text-red-200 z-10 max-w-xs">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
+          <span>{status.error}</span>
+        </div>
+      )}
+
+      {/* Floating Muscle Tooltip Card on 3D Mesh Click */}
+      {selectedMuscle && (
+        <div
+          id="muscle-tooltip"
+          className="absolute top-16 left-3 glass-hud rounded-xl px-3.5 py-3 shadow-2xl text-xs max-w-[260px] z-10"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="font-bold text-sm text-slate-100 truncate">{selectedMuscle.name}</div>
+              <div className="text-[11px] text-slate-400 truncate">{selectedMuscle.enName}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => selectMuscle(null)}
+              className="p-0.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 transition"
+              aria-label="关闭肌群简介"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="mt-2">
+            {selectedActivation ? (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold ${ROLE_SPECS[selectedActivation.role].badgeBgClass} ${ROLE_SPECS[selectedActivation.role].badgeTextClass}`}
+              >
+                <span>{ROLE_SPECS[selectedActivation.role].label}</span>
+                <span className="font-mono">{selectedActivation.weight}%</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-800 text-slate-400">
+                本动作未主导参与
+              </span>
+            )}
+          </div>
+
+          <p className="text-slate-300 mt-2 leading-relaxed">{selectedMuscle.description}</p>
+
+          <button
+            id="tooltip-filter-btn"
+            type="button"
+            onClick={() => setFilterMuscle(selectedMuscle.id)}
+            className="mt-2.5 w-full flex items-center justify-center gap-1.5 bg-red-600 hover:bg-red-500 text-white py-1.5 rounded-lg text-[11px] font-semibold transition shadow-sm"
+          >
+            <Filter className="w-3.5 h-3.5" />
+            <span>查看练这块肌肉的动作</span>
+          </button>
+        </div>
+      )}
+
+      <AnimationHud />
+    </section>
+  );
+}

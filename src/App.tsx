@@ -1,9 +1,15 @@
+import { Header } from './components/Header/Header';
+import { Viewport3D } from './components/Viewport3D/Viewport3D';
+import { InfoPanel } from './components/InfoPanel/InfoPanel';
+
 export function App() {
   return (
-    <div className="h-screen w-screen flex items-center justify-center studio-viewport-bg text-slate-100">
-      <div className="glass-hud rounded-xl px-6 py-4 text-sm text-slate-300">
-        MuscleLens 3D workspace initialized.
-      </div>
+    <div className="h-screen w-screen flex flex-col bg-[#070b14] text-slate-100 overflow-hidden">
+      <Header />
+      <main className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+        <Viewport3D />
+        <InfoPanel />
+      </main>
     </div>
   );
 }
