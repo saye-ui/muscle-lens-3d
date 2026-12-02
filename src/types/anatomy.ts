@@ -1,10 +1,14 @@
 export type MuscleRole = 'primary' | 'synergist' | 'stabilizer';
 
+export type MuscleLayer = 'superficial' | 'deep';
+
 export type ContractionType = 'concentric' | 'eccentric' | 'isometric';
 
 export type CameraPreset = 'front' | 'back' | 'side' | 'iso';
 
 export type MuscleCategory = 'chest' | 'shoulders' | 'arms' | 'back' | 'core' | 'legs';
+
+export type PatternGroup = 'all' | 'push' | 'pull' | 'lower' | 'core_isolation';
 
 export type PlaybackSpeed = 0.35 | 0.7 | 1;
 
@@ -14,6 +18,7 @@ export interface MuscleDefinition {
   enName: string;
   category: MuscleCategory;
   categoryLabel: string;
+  layer: MuscleLayer;
   defaultCamera: CameraPreset;
   description: string;
 }
@@ -37,6 +42,7 @@ export interface ExerciseDefinition {
   name: string;
   enName: string;
   pattern: string;
+  patternGroup: Exclude<PatternGroup, 'all'>;
   patternLabel: string;
   equipment: string;
   animationFile: string;

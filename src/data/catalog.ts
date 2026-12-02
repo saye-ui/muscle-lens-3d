@@ -5,6 +5,7 @@ import type {
   ExercisePhase,
   MuscleDefinition,
   MuscleRole,
+  PatternGroup,
   RoleSummary,
   RoleVisualSpec,
 } from '../types/anatomy';
@@ -20,6 +21,14 @@ export const EXERCISES: readonly ExerciseDefinition[] = exercisesRaw as unknown 
 export const EXERCISE_BY_ID: Readonly<Record<string, ExerciseDefinition>> = Object.freeze(
   Object.fromEntries(EXERCISES.map((exercise) => [exercise.id, exercise])),
 );
+
+export const PATTERN_GROUP_OPTIONS: ReadonlyArray<{ id: PatternGroup; label: string }> = Object.freeze([
+  { id: 'all', label: '全部模式' },
+  { id: 'push', label: '推类动作' },
+  { id: 'pull', label: '拉类动作' },
+  { id: 'lower', label: '下肢动作' },
+  { id: 'core_isolation', label: '核心与孤立' },
+]);
 
 export const ROLE_SPECS: Readonly<Record<MuscleRole, RoleVisualSpec>> = Object.freeze({
   primary: {
@@ -94,4 +103,16 @@ export function getExercisesByMuscle(muscleId: string): ExerciseDefinition[] {
   return EXERCISES.filter((exercise) =>
     exercise.muscles.some((activation) => activation.muscleId === muscleId),
   );
+}
+
+export function filterExercises(
+  patternGroup: PatternGroup,
+  filterMuscleId: string | null,
+): ExerciseDefinition[] {
+  return EXERCISES.filter((exercise) => {
+    const matchesPattern = patternGroup === 'all' || exercise.patternGroup === patternGroup;
+    const matchesMuscle =
+      !filterMuscleId || exercise.muscles.some((m) => m.muscleId === filterMuscleId);
+    return matchesPattern && matchesMuscle;
+  });
 }

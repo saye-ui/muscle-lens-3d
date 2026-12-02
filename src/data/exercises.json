@@ -4,12 +4,13 @@
     "name": "杠铃深蹲",
     "enName": "Barbell Back Squat",
     "pattern": "knee_dominant",
+    "patternGroup": "lower",
     "patternLabel": "膝主导下肢",
     "equipment": "杠铃",
     "animationFile": "/models/animations/barbell_back_squat.glb",
     "defaultCamera": "iso",
     "isIsometric": false,
-    "cue": "下蹲前半程股四头肌与臀大肌做离心控制（拉长发力），蹬地起身阶段膝髋同步伸展转为向心发力；竖脊肌与核心全程等长稳定脊柱。",
+    "cue": "下蹲前半程股四头肌与臀大肌做离心控制，底部大收肌协同伸髋启动；臀中肌防膝内扣，竖脊肌与深层腹横肌建立腹内压稳定脊柱。",
     "phases": [
       {
         "range": [0.0, 0.5],
@@ -28,7 +29,7 @@
       {
         "muscleId": "quadriceps",
         "role": "primary",
-        "weight": 40,
+        "weight": 35,
         "phaseActions": {
           "eccentric_descent": "离心收缩（屈膝拉长控制）",
           "concentric_ascent": "向心收缩（伸膝主导发力）"
@@ -37,7 +38,7 @@
       {
         "muscleId": "gluteus_maximus",
         "role": "primary",
-        "weight": 30,
+        "weight": 25,
         "phaseActions": {
           "eccentric_descent": "离心收缩（屈髋拉长）",
           "concentric_ascent": "向心收缩（伸髋发力）"
@@ -62,12 +63,30 @@
         }
       },
       {
-        "muscleId": "rectus_abdominis",
+        "muscleId": "adductors",
+        "role": "synergist",
+        "weight": 5,
+        "phaseActions": {
+          "eccentric_descent": "离心拉长控制屈髋轨迹",
+          "concentric_ascent": "底部向心协同伸髋启动"
+        }
+      },
+      {
+        "muscleId": "gluteus_medius",
         "role": "stabilizer",
         "weight": 5,
         "phaseActions": {
-          "eccentric_descent": "等长收缩（建立腹内压）",
-          "concentric_ascent": "等长收缩（传导下肢力量）"
+          "eccentric_descent": "等长外旋防膝盖内扣",
+          "concentric_ascent": "等长稳定骨盆与股骨力线"
+        }
+      },
+      {
+        "muscleId": "transversus_abdominis",
+        "role": "stabilizer",
+        "weight": 5,
+        "phaseActions": {
+          "eccentric_descent": "等长收缩（深层建立腹内压）",
+          "concentric_ascent": "等长收缩（刚性传导下肢推力）"
         }
       }
     ]
@@ -77,12 +96,13 @@
     "name": "平板卧推",
     "enName": "Barbell Bench Press",
     "pattern": "horizontal_push",
+    "patternGroup": "push",
     "patternLabel": "水平推",
     "equipment": "杠铃 + 卧推凳",
     "animationFile": "/models/animations/barbell_bench_press.glb",
     "defaultCamera": "front",
     "isIsometric": false,
-    "cue": "下放阶段胸大肌与三角肌前束离心拉长蓄力；推起锁定阶段胸大肌水平内收与肱三头肌伸肘向心发力，中下斜方肌保持肩胛后缩稳定支点。",
+    "cue": "下放阶段胸大肌与三角肌前束离心拉长蓄力；推起锁定阶段胸大肌水平内收与肱三头肌伸肘向心发力，中下斜方肌、前锯肌与深层肩袖共同稳固肩胛与盂肱关节。",
     "phases": [
       {
         "range": [0.0, 0.5],
@@ -101,7 +121,7 @@
       {
         "muscleId": "pectoralis_major",
         "role": "primary",
-        "weight": 45,
+        "weight": 40,
         "phaseActions": {
           "eccentric_lower": "离心收缩（水平展开拉长）",
           "concentric_press": "向心收缩（水平内收推起）"
@@ -119,7 +139,7 @@
       {
         "muscleId": "deltoid_anterior",
         "role": "synergist",
-        "weight": 20,
+        "weight": 15,
         "phaseActions": {
           "eccentric_lower": "离心控制肩水平伸",
           "concentric_press": "向心协同肩屈前推"
@@ -133,6 +153,24 @@
           "eccentric_lower": "等长收缩（肩胛后缩稳定）",
           "concentric_press": "等长收缩（稳固上背支点）"
         }
+      },
+      {
+        "muscleId": "serratus_anterior",
+        "role": "stabilizer",
+        "weight": 5,
+        "phaseActions": {
+          "eccentric_lower": "等长贴合肩胛于肋廓",
+          "concentric_press": "顶峰协同稳固肩胛前侧"
+        }
+      },
+      {
+        "muscleId": "rotator_cuff",
+        "role": "stabilizer",
+        "weight": 5,
+        "phaseActions": {
+          "eccentric_lower": "等长居中稳定肱骨头",
+          "concentric_press": "等长保护盂肱关节轨迹"
+        }
       }
     ]
   },
@@ -141,12 +179,13 @@
     "name": "传统硬拉",
     "enName": "Conventional Deadlift",
     "pattern": "hip_dominant",
+    "patternGroup": "lower",
     "patternLabel": "髋主导下肢",
     "equipment": "杠铃",
     "animationFile": "/models/animations/conventional_deadlift.glb",
     "defaultCamera": "back",
     "isIsometric": false,
-    "cue": "拉起锁髋阶段以臀大肌与腘绳肌向心伸髋为主导，股四头肌协助离地启动；竖脊肌与背阔肌全程高强度等长锁死躯干、防止弓背。",
+    "cue": "拉起锁髋阶段以臀大肌与腘绳肌向心伸髋为主导，股四头肌协助离地启动；竖脊肌、上斜方肌、背阔肌与前臂屈肌全程高强度等长锁死躯干与握持负荷。",
     "phases": [
       {
         "range": [0.0, 0.5],
@@ -165,7 +204,7 @@
       {
         "muscleId": "gluteus_maximus",
         "role": "primary",
-        "weight": 35,
+        "weight": 30,
         "phaseActions": {
           "concentric_pull": "向心收缩（强力伸髋锁定）",
           "eccentric_lower": "离心收缩（屈髋控制下放）"
@@ -183,7 +222,7 @@
       {
         "muscleId": "erector_spinae",
         "role": "stabilizer",
-        "weight": 20,
+        "weight": 15,
         "phaseActions": {
           "concentric_pull": "等长收缩（抵抗脊柱屈曲）",
           "eccentric_lower": "等长收缩（保持背部平直）"
@@ -199,12 +238,30 @@
         }
       },
       {
-        "muscleId": "latissimus_dorsi",
+        "muscleId": "trapezius_upper",
         "role": "stabilizer",
         "weight": 10,
         "phaseActions": {
+          "concentric_pull": "等长收缩（抗肩带下沉牵拉）",
+          "eccentric_lower": "等长承托上肢悬吊负荷"
+        }
+      },
+      {
+        "muscleId": "latissimus_dorsi",
+        "role": "stabilizer",
+        "weight": 5,
+        "phaseActions": {
           "concentric_pull": "等长收缩（收紧贴近重心）",
-          "eccentric_lower": "等长收缩（稳定肩关节）"
+          "eccentric_lower": "等长稳定肩关节"
+        }
+      },
+      {
+        "muscleId": "forearm_flexors",
+        "role": "stabilizer",
+        "weight": 5,
+        "phaseActions": {
+          "concentric_pull": "等长强力握持杠铃",
+          "eccentric_lower": "等长稳定握力防滑脱"
         }
       }
     ]
@@ -214,12 +271,13 @@
     "name": "高位下拉",
     "enName": "Lat Pulldown",
     "pattern": "vertical_pull",
+    "patternGroup": "pull",
     "patternLabel": "垂直拉",
     "equipment": "高位龙门架",
     "animationFile": "/models/animations/lat_pulldown.glb",
     "defaultCamera": "back",
     "isIsometric": false,
-    "cue": "下拉时背阔肌主导肩内收向心收缩，肱二头肌与中下斜方肌协同发力；回放上举阶段控制离心拉长背阔肌，避免耸肩借力。",
+    "cue": "下拉时背阔肌与深层大圆肌主导肩内收向心收缩，中下斜方肌下沉肩胛，肱二头肌与肱肌协同屈肘；回放上举阶段充分离心拉伸背阔肌。",
     "phases": [
       {
         "range": [0.0, 0.5],
@@ -238,7 +296,7 @@
       {
         "muscleId": "latissimus_dorsi",
         "role": "primary",
-        "weight": 45,
+        "weight": 40,
         "phaseActions": {
           "concentric_pulldown": "向心收缩（肩内收下拉）",
           "eccentric_return": "离心收缩（充分拉伸背阔）"
@@ -256,10 +314,19 @@
       {
         "muscleId": "biceps_brachii",
         "role": "synergist",
-        "weight": 20,
+        "weight": 15,
         "phaseActions": {
           "concentric_pulldown": "向心屈肘辅助拉动",
           "eccentric_return": "离心伸肘控制"
+        }
+      },
+      {
+        "muscleId": "teres_major",
+        "role": "synergist",
+        "weight": 10,
+        "phaseActions": {
+          "concentric_pulldown": "深层协同肩内收发力",
+          "eccentric_return": "离心控制肩部上举"
         }
       },
       {
@@ -272,12 +339,12 @@
         }
       },
       {
-        "muscleId": "rectus_abdominis",
-        "role": "stabilizer",
+        "muscleId": "brachialis",
+        "role": "synergist",
         "weight": 5,
         "phaseActions": {
-          "concentric_pulldown": "等长稳定骨盆与躯干",
-          "eccentric_return": "等长防止过度后仰"
+          "concentric_pulldown": "深层协同屈肘下拉",
+          "eccentric_return": "离心控制伸肘还原"
         }
       }
     ]
@@ -287,12 +354,13 @@
     "name": "俯身划船",
     "enName": "Bent-Over Row",
     "pattern": "horizontal_pull",
+    "patternGroup": "pull",
     "patternLabel": "水平拉",
     "equipment": "杠铃 / 哑铃",
     "animationFile": "/models/animations/bent_over_row.glb",
     "defaultCamera": "back",
     "isIsometric": false,
-    "cue": "后拉时手肘贴近躯干向后带动背阔肌与中下斜方肌向心收紧；下放时离心展开肩胛，竖脊肌全程维持俯身髋铰链角度等长稳定。",
+    "cue": "后拉时手肘贴近躯干带动背阔肌、深层中下斜方肌与大圆肌向心收紧；下放时离心展开肩胛，竖脊肌全程维持俯身髋铰链角度等长稳定。",
     "phases": [
       {
         "range": [0.0, 0.5],
@@ -311,7 +379,7 @@
       {
         "muscleId": "latissimus_dorsi",
         "role": "primary",
-        "weight": 35,
+        "weight": 30,
         "phaseActions": {
           "concentric_row": "向心收缩（肩伸后拉）",
           "eccentric_lower": "离心收缩（拉长控制）"
@@ -320,9 +388,9 @@
       {
         "muscleId": "trapezius_mid_lower",
         "role": "primary",
-        "weight": 25,
+        "weight": 20,
         "phaseActions": {
-          "concentric_row": "向心收缩（夹紧肩胛）",
+          "concentric_row": "向心收缩（深层夹紧肩胛）",
           "eccentric_lower": "离心展开肩胛"
         }
       },
@@ -345,12 +413,30 @@
         }
       },
       {
-        "muscleId": "biceps_brachii",
+        "muscleId": "teres_major",
         "role": "synergist",
         "weight": 10,
         "phaseActions": {
+          "concentric_row": "深层协同肩后伸收紧",
+          "eccentric_lower": "离心控制还原"
+        }
+      },
+      {
+        "muscleId": "biceps_brachii",
+        "role": "synergist",
+        "weight": 5,
+        "phaseActions": {
           "concentric_row": "协同屈肘拉动",
           "eccentric_lower": "离心伸肘控制"
+        }
+      },
+      {
+        "muscleId": "trapezius_upper",
+        "role": "stabilizer",
+        "weight": 5,
+        "phaseActions": {
+          "concentric_row": "等长稳固上背肩带",
+          "eccentric_lower": "等长防肩带过度下坠"
         }
       }
     ]
@@ -360,12 +446,13 @@
     "name": "站姿推举",
     "enName": "Overhead Shoulder Press",
     "pattern": "vertical_push",
+    "patternGroup": "push",
     "patternLabel": "垂直推",
     "equipment": "哑铃 / 杠铃",
     "animationFile": "/models/animations/overhead_press.glb",
     "defaultCamera": "front",
     "isIsometric": false,
-    "cue": "上推阶段三角肌前中束与肱三头肌向心发力举至过顶；回落肩部时离心控制，腹直肌全程等长收紧防止腰椎超伸代偿。",
+    "cue": "上推阶段三角肌前中束与肱三头肌向心举至过顶，上斜方肌与深层前锯肌协同肩胛上回旋，肩袖肌群稳定过顶盂肱关节，腹直肌抗腰椎超伸。",
     "phases": [
       {
         "range": [0.0, 0.5],
@@ -384,7 +471,7 @@
       {
         "muscleId": "deltoid_anterior",
         "role": "primary",
-        "weight": 35,
+        "weight": 30,
         "phaseActions": {
           "concentric_press": "向心收缩（肩前屈上推）",
           "eccentric_lower": "离心收缩（控制下放）"
@@ -409,18 +496,36 @@
         }
       },
       {
-        "muscleId": "trapezius_mid_lower",
+        "muscleId": "trapezius_upper",
         "role": "synergist",
         "weight": 10,
         "phaseActions": {
-          "concentric_press": "协助肩胛上回旋",
-          "eccentric_lower": "控制肩胛回位"
+          "concentric_press": "向心协同肩胛上回旋",
+          "eccentric_lower": "离心控制肩胛回位"
+        }
+      },
+      {
+        "muscleId": "serratus_anterior",
+        "role": "stabilizer",
+        "weight": 5,
+        "phaseActions": {
+          "concentric_press": "深层辅助肩胛上回旋贴胸",
+          "eccentric_lower": "等长稳定肩胛下回旋"
+        }
+      },
+      {
+        "muscleId": "rotator_cuff",
+        "role": "stabilizer",
+        "weight": 5,
+        "phaseActions": {
+          "concentric_press": "等长动态锁定过顶肱骨头",
+          "eccentric_lower": "等长缓冲肩峰下空间"
         }
       },
       {
         "muscleId": "rectus_abdominis",
         "role": "stabilizer",
-        "weight": 10,
+        "weight": 5,
         "phaseActions": {
           "concentric_press": "等长抗腰椎超伸",
           "eccentric_lower": "等长维持躯干直立"
@@ -433,12 +538,13 @@
     "name": "哑铃弯举",
     "enName": "Dumbbell Bicep Curl",
     "pattern": "upper_isolation",
+    "patternGroup": "core_isolation",
     "patternLabel": "上肢孤立",
     "equipment": "哑铃",
     "animationFile": "/models/animations/dumbbell_bicep_curl.glb",
     "defaultCamera": "front",
     "isIsometric": false,
-    "cue": "大臂贴紧躯干保持固定，上举时肱二头肌做纯粹向心屈肘收缩，下放时慢速离心控制避免甩肩借力。",
+    "cue": "大臂贴紧躯干保持固定，上举时肱二头肌与深层肱肌共同向心屈肘收缩，前臂屈伸肌群维持腕部中立，下放时慢速离心控制避免甩肩。",
     "phases": [
       {
         "range": [0.0, 0.5],
@@ -457,25 +563,43 @@
       {
         "muscleId": "biceps_brachii",
         "role": "primary",
-        "weight": 65,
+        "weight": 55,
         "phaseActions": {
-          "concentric_curl": "向心收缩（缩短屈肘）",
+          "concentric_curl": "向心收缩（缩短屈肘旋后）",
           "eccentric_lower": "离心收缩（拉长控制）"
+        }
+      },
+      {
+        "muscleId": "brachialis",
+        "role": "synergist",
+        "weight": 15,
+        "phaseActions": {
+          "concentric_curl": "深层协同纯屈肘发力",
+          "eccentric_lower": "离心减速伸肘"
         }
       },
       {
         "muscleId": "forearm_flexors",
         "role": "synergist",
-        "weight": 20,
+        "weight": 15,
         "phaseActions": {
-          "concentric_curl": "协同屈肘与稳腕",
+          "concentric_curl": "协同握持与稳腕",
           "eccentric_lower": "离心控制握持"
+        }
+      },
+      {
+        "muscleId": "forearm_extensors",
+        "role": "stabilizer",
+        "weight": 5,
+        "phaseActions": {
+          "concentric_curl": "等长稳定腕背防塌腕",
+          "eccentric_lower": "等长维持前臂中立"
         }
       },
       {
         "muscleId": "deltoid_anterior",
         "role": "stabilizer",
-        "weight": 10,
+        "weight": 5,
         "phaseActions": {
           "concentric_curl": "等长稳定肩关节",
           "eccentric_lower": "等长防大臂摆动"
@@ -497,12 +621,13 @@
     "name": "平板支撑",
     "enName": "Forearm Plank",
     "pattern": "core_isometric",
+    "patternGroup": "core_isolation",
     "patternLabel": "核心等长稳定",
     "equipment": "徒手",
     "animationFile": "/models/animations/forearm_plank.glb",
     "defaultCamera": "side",
     "isIsometric": true,
-    "cue": "典型的等长收缩（Isometric）训练：全身从头到脚保持直线，腹直肌、臀大肌与肩部肌群在肌纤维长度不变的前提下持续抗重力稳定。",
+    "cue": "典型的等长收缩（Isometric）训练：腹直肌、深层腹横肌与腹斜肌环状紧锁核心抗腰椎下塌，前锯肌推离地面防止翼状肩胛。",
     "phases": [
       {
         "range": [0.0, 1.0],
@@ -515,33 +640,41 @@
       {
         "muscleId": "rectus_abdominis",
         "role": "primary",
-        "weight": 45,
+        "weight": 30,
         "phaseActions": {
           "isometric_hold": "等长收缩（抗腰椎下塌）"
         }
       },
       {
+        "muscleId": "transversus_abdominis",
+        "role": "primary",
+        "weight": 20,
+        "phaseActions": {
+          "isometric_hold": "深层环状收紧维持腹内压"
+        }
+      },
+      {
+        "muscleId": "obliques",
+        "role": "synergist",
+        "weight": 15,
+        "phaseActions": {
+          "isometric_hold": "等长收缩（抗骨盆侧倾与旋转）"
+        }
+      },
+      {
         "muscleId": "gluteus_maximus",
         "role": "synergist",
-        "weight": 20,
+        "weight": 15,
         "phaseActions": {
           "isometric_hold": "等长收紧（骨盆后倾稳定）"
         }
       },
       {
-        "muscleId": "deltoid_anterior",
-        "role": "stabilizer",
-        "weight": 15,
-        "phaseActions": {
-          "isometric_hold": "等长支撑上肢体重"
-        }
-      },
-      {
-        "muscleId": "quadriceps",
+        "muscleId": "serratus_anterior",
         "role": "stabilizer",
         "weight": 10,
         "phaseActions": {
-          "isometric_hold": "等长伸膝绷直下肢"
+          "isometric_hold": "深层等长支撑防翼状肩胛"
         }
       },
       {
@@ -550,6 +683,302 @@
         "weight": 10,
         "phaseActions": {
           "isometric_hold": "等长维持脊柱中立"
+        }
+      }
+    ]
+  },
+  {
+    "id": "romanian_deadlift",
+    "name": "罗马尼亚硬拉",
+    "enName": "Romanian Deadlift (RDL)",
+    "pattern": "hip_hinge",
+    "patternGroup": "lower",
+    "patternLabel": "髋铰链下肢",
+    "equipment": "杠铃 / 哑铃",
+    "animationFile": "/models/animations/romanian_deadlift.glb",
+    "defaultCamera": "side",
+    "isIsometric": false,
+    "cue": "微屈膝保持小腿近似垂直，屈髋后推时腘绳肌与臀大肌做深度离心拉长；起身时伸髋发力夹臀，竖脊肌、背阔肌与腹横肌全程锁死脊柱刚性。",
+    "phases": [
+      {
+        "range": [0.0, 0.5],
+        "id": "eccentric_hinge",
+        "label": "屈髋下放（离心深拉）",
+        "type": "eccentric"
+      },
+      {
+        "range": [0.5, 1.0],
+        "id": "concentric_extend",
+        "label": "伸髋起身（向心发力）",
+        "type": "concentric"
+      }
+    ],
+    "muscles": [
+      {
+        "muscleId": "hamstrings",
+        "role": "primary",
+        "weight": 40,
+        "phaseActions": {
+          "eccentric_hinge": "离心收缩（极度拉长后链控制）",
+          "concentric_extend": "向心收缩（主导髋铰链伸髋）"
+        }
+      },
+      {
+        "muscleId": "gluteus_maximus",
+        "role": "primary",
+        "weight": 25,
+        "phaseActions": {
+          "eccentric_hinge": "离心控制屈髋后移",
+          "concentric_extend": "向心强力伸髋锁定"
+        }
+      },
+      {
+        "muscleId": "erector_spinae",
+        "role": "synergist",
+        "weight": 15,
+        "phaseActions": {
+          "eccentric_hinge": "等长抗腰椎屈曲变形",
+          "concentric_extend": "协同稳定躯干挺直"
+        }
+      },
+      {
+        "muscleId": "latissimus_dorsi",
+        "role": "stabilizer",
+        "weight": 10,
+        "phaseActions": {
+          "eccentric_hinge": "等长收紧使重心贴近大腿",
+          "concentric_extend": "等长稳定胸腰筋膜张力"
+        }
+      },
+      {
+        "muscleId": "adductors",
+        "role": "synergist",
+        "weight": 5,
+        "phaseActions": {
+          "eccentric_hinge": "深层离心拉长辅助稳髋",
+          "concentric_extend": "深层大收肌协同伸髋"
+        }
+      },
+      {
+        "muscleId": "transversus_abdominis",
+        "role": "stabilizer",
+        "weight": 5,
+        "phaseActions": {
+          "eccentric_hinge": "等长建立深层腹内压护腰",
+          "concentric_extend": "等长维持脊柱刚性"
+        }
+      }
+    ]
+  },
+  {
+    "id": "parallel_bar_dip",
+    "name": "双杠臂屈伸",
+    "enName": "Parallel Bar Dip",
+    "pattern": "vertical_dip_push",
+    "patternGroup": "push",
+    "patternLabel": "闭链垂直推",
+    "equipment": "双杠",
+    "animationFile": "/models/animations/parallel_bar_dip.glb",
+    "defaultCamera": "iso",
+    "isIsometric": false,
+    "cue": "躯干略微前倾，下放时胸大肌下束与肱三头肌离心控制缓冲；撑起阶段强力肩内收与伸肘向心发力，深层前锯肌与肩袖肌群在闭链悬空状态下稳固肩胛与肩峰。",
+    "phases": [
+      {
+        "range": [0.0, 0.5],
+        "id": "eccentric_dip",
+        "label": "屈肘下放（离心控制）",
+        "type": "eccentric"
+      },
+      {
+        "range": [0.5, 1.0],
+        "id": "concentric_push",
+        "label": "伸肘撑起（向心发力）",
+        "type": "concentric"
+      }
+    ],
+    "muscles": [
+      {
+        "muscleId": "pectoralis_major",
+        "role": "primary",
+        "weight": 40,
+        "phaseActions": {
+          "eccentric_dip": "离心收缩（胸大肌下束深度拉长）",
+          "concentric_push": "向心收缩（强力内收压推）"
+        }
+      },
+      {
+        "muscleId": "triceps_brachii",
+        "role": "primary",
+        "weight": 30,
+        "phaseActions": {
+          "eccentric_dip": "离心屈肘控制体重下降",
+          "concentric_push": "向心伸肘推至锁定"
+        }
+      },
+      {
+        "muscleId": "deltoid_anterior",
+        "role": "synergist",
+        "weight": 15,
+        "phaseActions": {
+          "eccentric_dip": "离心控制肩后伸幅度",
+          "concentric_push": "向心协同肩前屈撑起"
+        }
+      },
+      {
+        "muscleId": "serratus_anterior",
+        "role": "stabilizer",
+        "weight": 10,
+        "phaseActions": {
+          "eccentric_dip": "深层等长下沉稳固肩胛",
+          "concentric_push": "深层发力防耸肩塌肩"
+        }
+      },
+      {
+        "muscleId": "rotator_cuff",
+        "role": "stabilizer",
+        "weight": 5,
+        "phaseActions": {
+          "eccentric_dip": "深层保护底部肩前囊稳定",
+          "concentric_push": "等长居中稳定肱骨头"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hammer_curl",
+    "name": "哑铃锤式弯举",
+    "enName": "Dumbbell Hammer Curl",
+    "pattern": "neutral_elbow_flexion",
+    "patternGroup": "core_isolation",
+    "patternLabel": "上肢孤立",
+    "equipment": "哑铃",
+    "animationFile": "/models/animations/hammer_curl.glb",
+    "defaultCamera": "side",
+    "isIsometric": false,
+    "cue": "对握中立位（拳眼朝上）大幅降低肱二头肌旋后优势，将发力重心精准转移至深层肱肌与前臂伸肌群（含肱桡肌），强化上臂侧面厚度与前臂线条。",
+    "phases": [
+      {
+        "range": [0.0, 0.5],
+        "id": "concentric_curl",
+        "label": "中立屈肘（向心发力）",
+        "type": "concentric"
+      },
+      {
+        "range": [0.5, 1.0],
+        "id": "eccentric_lower",
+        "label": "控制下放（离心拉长）",
+        "type": "eccentric"
+      }
+    ],
+    "muscles": [
+      {
+        "muscleId": "brachialis",
+        "role": "primary",
+        "weight": 40,
+        "phaseActions": {
+          "concentric_curl": "向心收缩（深层主导中立屈肘）",
+          "eccentric_lower": "离心收缩（控制伸肘下放）"
+        }
+      },
+      {
+        "muscleId": "biceps_brachii",
+        "role": "primary",
+        "weight": 30,
+        "phaseActions": {
+          "concentric_curl": "向心协同屈肘上举",
+          "eccentric_lower": "离心拉长减速"
+        }
+      },
+      {
+        "muscleId": "forearm_extensors",
+        "role": "synergist",
+        "weight": 15,
+        "phaseActions": {
+          "concentric_curl": "肱桡肌与伸肌协同屈肘稳腕",
+          "eccentric_lower": "离心控制前臂回落"
+        }
+      },
+      {
+        "muscleId": "forearm_flexors",
+        "role": "synergist",
+        "weight": 10,
+        "phaseActions": {
+          "concentric_curl": "等长紧握哑铃中立位",
+          "eccentric_lower": "等长维持握持稳定"
+        }
+      },
+      {
+        "muscleId": "deltoid_anterior",
+        "role": "stabilizer",
+        "weight": 5,
+        "phaseActions": {
+          "concentric_curl": "等长固定大臂贴身",
+          "eccentric_lower": "等长防止肩部代偿摆动"
+        }
+      }
+    ]
+  },
+  {
+    "id": "standing_calf_raise",
+    "name": "站姿提踵",
+    "enName": "Standing Calf Raise",
+    "pattern": "ankle_plantarflexion",
+    "patternGroup": "lower",
+    "patternLabel": "踝主导孤立",
+    "equipment": "徒手 / 提踵机",
+    "animationFile": "/models/animations/standing_calf_raise.glb",
+    "defaultCamera": "back",
+    "isIsometric": false,
+    "cue": "保持膝关节伸直以充分募集腓肠肌与比目鱼肌，踮起顶点短暂停顿强化向心挤压，下放时缓慢离心充分拉长跟腱与小腿三头肌；臀中肌与核心维持直立平衡。",
+    "phases": [
+      {
+        "range": [0.0, 0.5],
+        "id": "concentric_raise",
+        "label": "踮脚提踵（向心跖屈）",
+        "type": "concentric"
+      },
+      {
+        "range": [0.5, 1.0],
+        "id": "eccentric_lower",
+        "label": "缓慢落跟（离心拉伸）",
+        "type": "eccentric"
+      }
+    ],
+    "muscles": [
+      {
+        "muscleId": "calves",
+        "role": "primary",
+        "weight": 75,
+        "phaseActions": {
+          "concentric_raise": "向心收缩（强力踝关节跖屈）",
+          "eccentric_lower": "离心收缩（控制跟腱拉长）"
+        }
+      },
+      {
+        "muscleId": "gluteus_medius",
+        "role": "stabilizer",
+        "weight": 10,
+        "phaseActions": {
+          "concentric_raise": "深层等长稳定站姿左右平衡",
+          "eccentric_lower": "等长控制骨盆水平不晃动"
+        }
+      },
+      {
+        "muscleId": "quadriceps",
+        "role": "stabilizer",
+        "weight": 10,
+        "phaseActions": {
+          "concentric_raise": "等长保持膝关节伸直",
+          "eccentric_lower": "等长维持直膝力线"
+        }
+      },
+      {
+        "muscleId": "transversus_abdominis",
+        "role": "stabilizer",
+        "weight": 5,
+        "phaseActions": {
+          "concentric_raise": "深层等长稳定直立重心",
+          "eccentric_lower": "等长保持躯干垂直"
         }
       }
     ]
