@@ -1,0 +1,128 @@
+import * as THREE from 'three';
+import type { MeshValidationReport } from '../types/anatomy';
+
+export interface IndexedAnatomyScene {
+  muscleMeshesById: Map<string, THREE.Mesh[]>;
+  allMuscleMeshes: THREE.Mesh[];
+  boneMeshes: THREE.Mesh[];
+  unmatchedMeshes: THREE.Mesh[];
+  report: MeshValidationReport;
+}
+
+const SIDE_SUFFIX_PATTERN = /_(l|r)$/i;
+
+export function isBoneMeshName(meshName: string): boolean {
+  return meshName.trim().toLowerCase().startsWith('bone_');
+}
+
+export function parseMuscleIdFromMeshName(
+  meshName: string,
+  knownMuscleIds: ReadonlySet<string>,
+): string | null {
+  const normalized = meshName.trim().toLowerCase();
+  if (!normalized || isBoneMeshName(normalized)) {
+    return null;
+  }
+
+  const stripped = normalized.replace(SIDE_SUFFIX_PATTERN, '');
+  if (knownMuscleIds.has(stripped)) {
+    return stripped;
+  }
+
+  if (knownMuscleIds.has(normalized)) {
+    return normalized;
+  }
+
+  return null;
+}
+
+export function indexAndValidateScene(
+  root: THREE.Object3D,
+  knownMuscleIds: readonly string[],
+  logger: Pick<Console, 'warn'> = console,
+): IndexedAnatomyScene {
+  const knownSet = new Set(knownMuscleIds.map((id) => id.toLowerCase()));
+  const muscleMeshesById = new Map<string, THREE.Mesh[]>();
+  const allMuscleMeshes: THREE.Mesh[] = [];
+  const boneMeshes: THREE.Mesh[] = [];
+  const unmatchedMeshes: THREE.Mesh[] = [];
+  const unmatchedMeshNames: string[] = [];
+
+  let totalMeshCount = 0;
+
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    totalMeshCount += 1;
+
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+
+    // Ensure every mesh owns an isolated MeshStandardMaterial instance so per-muscle updates never leak.
+    obj.material = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      roughness: 0.44,
+      metalness: 0.08,
+    });
+
+    const name = obj.name || obj.parent?.name || '';
+
+    if (isBoneMeshName(name)) {
+      obj.userData.anatomyKind = 'bone';
+      delete obj.userData.muscleId;
+      boneMeshes.push(obj);
+      return;
+    }
+
+    const muscleId = parseMuscleIdFromMeshName(name, knownSet);
+    if (muscleId) {
+      obj.userData.anatomyKind = 'muscle';
+      obj.userData.muscleId = muscleId;
+      const list = muscleMeshesById.get(muscleId);
+      if (list) {
+        list.push(obj);
+      } else {
+        muscleMeshesById.set(muscleId, [obj]);
+      }
+      allMuscleMeshes.push(obj);
+      return;
+    }
+
+    obj.userData.anatomyKind = 'unmatched';
+    delete obj.userData.muscleId;
+    unmatchedMeshes.push(obj);
+    unmatchedMeshNames.push(name || '(unnamed_mesh)');
+  });
+
+  const matchedMuscleIds = Array.from(muscleMeshesById.keys()).sort();
+  const missingMuscleIds = knownMuscleIds
+    .filter((id) => !muscleMeshesById.has(id.toLowerCase()))
+    .sort();
+
+  if (unmatchedMeshNames.length > 0) {
+    logger.warn(
+      `[MuscleLens 3D] 检测到 ${unmatchedMeshNames.length} 个未命中 muscles.json 的网格，已统一归入背景灰层：`,
+      unmatchedMeshNames,
+    );
+  }
+
+  if (missingMuscleIds.length > 0) {
+    logger.warn(
+      `[MuscleLens 3D] 当前 3D 模型缺失 ${missingMuscleIds.length} 组标准肌群网格：`,
+      missingMuscleIds,
+    );
+  }
+
+  return {
+    muscleMeshesById,
+    allMuscleMeshes,
+    boneMeshes,
+    unmatchedMeshes,
+    report: {
+      matchedMuscleIds,
+      missingMuscleIds,
+      boneMeshCount: boneMeshes.length,
+      unmatchedMeshNames,
+      totalMeshCount,
+    },
+  };
+}

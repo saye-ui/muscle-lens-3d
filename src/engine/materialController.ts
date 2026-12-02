@@ -1,0 +1,147 @@
+import * as THREE from 'three';
+import { ROLE_SPECS } from '../data/catalog';
+import type { ContractionType, ExerciseDefinition, ExerciseMuscleActivation } from '../types/anatomy';
+import type { IndexedAnatomyScene } from './meshValidator';
+
+export interface MaterialSyncParams {
+  exercise: ExerciseDefinition;
+  contractionType: ContractionType;
+  hoveredMuscleId: string | null;
+  selectedMuscleId: string | null;
+  showSkeleton: boolean;
+  hideInactiveMuscles: boolean;
+  inactiveOpacity: number;
+  pulseFactor: number;
+}
+
+const BONE_COLOR = new THREE.Color('#e6edf7');
+const BONE_EMISSIVE = new THREE.Color('#1e293b');
+const INACTIVE_COLOR = new THREE.Color('#64748b');
+const INACTIVE_FOCUSED_COLOR = new THREE.Color('#94a3b8');
+const INACTIVE_EMISSIVE = new THREE.Color('#000000');
+const INACTIVE_FOCUSED_EMISSIVE = new THREE.Color('#334155');
+
+const ROLE_COLORS = {
+  primary: {
+    color: new THREE.Color(ROLE_SPECS.primary.colorHex),
+    emissive: new THREE.Color(ROLE_SPECS.primary.emissiveHex),
+  },
+  synergist: {
+    color: new THREE.Color(ROLE_SPECS.synergist.colorHex),
+    emissive: new THREE.Color(ROLE_SPECS.synergist.emissiveHex),
+  },
+  stabilizer: {
+    color: new THREE.Color(ROLE_SPECS.stabilizer.colorHex),
+    emissive: new THREE.Color(ROLE_SPECS.stabilizer.emissiveHex),
+  },
+} as const;
+
+export const RENDER_ORDER = {
+  BONE: 1,
+  ACTIVE_MUSCLE: 2,
+  TRANSPARENT_MUSCLE: 3,
+} as const;
+
+function applyTransparency(
+  mat: THREE.MeshStandardMaterial,
+  transparent: boolean,
+  opacity: number,
+  depthWrite: boolean,
+): void {
+  if (mat.transparent !== transparent) {
+    mat.transparent = transparent;
+    mat.needsUpdate = true;
+  }
+  mat.opacity = opacity;
+  mat.depthWrite = depthWrite;
+}
+
+export function syncAnatomyMaterials(
+  indexed: IndexedAnatomyScene,
+  params: MaterialSyncParams,
+): void {
+  const {
+    exercise,
+    contractionType,
+    hoveredMuscleId,
+    selectedMuscleId,
+    showSkeleton,
+    hideInactiveMuscles,
+    inactiveOpacity,
+    pulseFactor,
+  } = params;
+
+  const activeById = new Map<string, ExerciseMuscleActivation>();
+  for (const activation of exercise.muscles) {
+    activeById.set(activation.muscleId, activation);
+  }
+
+  // 1. Matte white skeleton layer (rigid, opaque)
+  for (const boneMesh of indexed.boneMeshes) {
+    boneMesh.visible = showSkeleton;
+    boneMesh.renderOrder = RENDER_ORDER.BONE;
+    const mat = boneMesh.material as THREE.MeshStandardMaterial;
+    mat.color.copy(BONE_COLOR);
+    mat.emissive.copy(BONE_EMISSIVE);
+    mat.emissiveIntensity = 0.12;
+    mat.roughness = 0.56;
+    mat.metalness = 0.06;
+    applyTransparency(mat, false, 1.0, true);
+  }
+
+  // 2. Indexed anatomical muscles (active heatmap vs translucent inactive)
+  for (const [muscleId, meshes] of indexed.muscleMeshesById.entries()) {
+    const activation = activeById.get(muscleId);
+    const isFocused = hoveredMuscleId === muscleId || selectedMuscleId === muscleId;
+
+    for (const mesh of meshes) {
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+
+      if (activation) {
+        const palette = ROLE_COLORS[activation.role];
+        mesh.visible = true;
+        mesh.renderOrder = RENDER_ORDER.ACTIVE_MUSCLE;
+        mat.color.copy(palette.color);
+        mat.emissive.copy(palette.emissive);
+        mat.roughness = 0.36;
+        mat.metalness = 0.1;
+
+        if (isFocused) {
+          mat.emissiveIntensity = 0.92;
+        } else if (activation.role === 'primary') {
+          const phaseBoost = contractionType === 'concentric' ? 0.38 : 0.16;
+          mat.emissiveIntensity = 0.36 + pulseFactor * phaseBoost;
+        } else if (activation.role === 'synergist') {
+          mat.emissiveIntensity = 0.28;
+        } else {
+          mat.emissiveIntensity = 0.26;
+        }
+
+        applyTransparency(mat, false, 1.0, true);
+      } else if (hideInactiveMuscles) {
+        mesh.visible = false;
+      } else {
+        mesh.visible = true;
+        mesh.renderOrder = RENDER_ORDER.TRANSPARENT_MUSCLE;
+        mat.color.copy(isFocused ? INACTIVE_FOCUSED_COLOR : INACTIVE_COLOR);
+        mat.emissive.copy(isFocused ? INACTIVE_FOCUSED_EMISSIVE : INACTIVE_EMISSIVE);
+        mat.emissiveIntensity = isFocused ? 0.35 : 0;
+        mat.roughness = 0.5;
+        mat.metalness = 0.05;
+        const opacity = isFocused ? Math.max(0.48, inactiveOpacity) : inactiveOpacity;
+        applyTransparency(mat, true, opacity, false);
+      }
+    }
+  }
+
+  // 3. Unmatched background meshes (strictly translucent gray background layer)
+  for (const mesh of indexed.unmatchedMeshes) {
+    mesh.visible = !hideInactiveMuscles;
+    mesh.renderOrder = RENDER_ORDER.TRANSPARENT_MUSCLE;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    mat.color.copy(INACTIVE_COLOR);
+    mat.emissive.copy(INACTIVE_EMISSIVE);
+    mat.emissiveIntensity = 0;
+    applyTransparency(mat, true, inactiveOpacity, false);
+  }
+}
