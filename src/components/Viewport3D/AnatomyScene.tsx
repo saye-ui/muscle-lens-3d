@@ -13,16 +13,31 @@ import { useAppStore } from '../../store/useAppStore';
 
 const MAIN_MODEL_URL = '/models/human_muscles_v1.glb';
 const BASE_CYCLES_PER_SECOND = 0.28;
+const CROSSFADE_DURATION_SEC = 0.26;
 
 interface AnatomySceneProps {
   onStatusChange?: (status: { loading: boolean; error: string | null }) => void;
+}
+
+function findPickableMuscleId(intersections: THREE.Intersection[]): string | null {
+  for (const hit of intersections) {
+    const obj = hit.object;
+    if (!obj.visible) continue;
+    if (obj.userData?.raycastDisabled) continue;
+    const muscleId = obj.userData?.muscleId as string | undefined;
+    if (muscleId) return muscleId;
+  }
+  return null;
 }
 
 export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
   const [modelRoot, setModelRoot] = useState<THREE.Group | null>(null);
   const indexedRef = useRef<IndexedAnatomyScene | null>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
-  const actionRef = useRef<THREE.AnimationAction | null>(null);
+  const activeActionRef = useRef<THREE.AnimationAction | null>(null);
+  const prevActionRef = useRef<THREE.AnimationAction | null>(null);
+  const prevFrozenTimeRef = useRef<number>(0);
+  const crossfadeElapsedRef = useRef<number>(CROSSFADE_DURATION_SEC);
   const clipDurationRef = useRef<number>(1);
 
   const currentExerciseId = useAppStore((s) => s.currentExerciseId);
@@ -30,7 +45,7 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
   const selectMuscle = useAppStore((s) => s.selectMuscle);
   const setValidationReport = useAppStore((s) => s.setValidationReport);
 
-  // 1. Load Draco-compressed main musculoskeletal GLB once
+  // 1. Load main musculoskeletal GLB once
   useEffect(() => {
     let cancelled = false;
     onStatusChange?.({ loading: true, error: null });
@@ -65,11 +80,12 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
       cancelled = true;
       mixerRef.current?.stopAllAction();
       mixerRef.current = null;
-      actionRef.current = null;
+      activeActionRef.current = null;
+      prevActionRef.current = null;
     };
   }, [onStatusChange, setValidationReport]);
 
-  // 2. Lazy-load & bind separate pure-skeleton animation GLB whenever exercise changes
+  // 2. Lazy-load & crossfade separate pure-skeleton animation GLB whenever exercise changes
   useEffect(() => {
     const root = modelRoot;
     const mixer = mixerRef.current;
@@ -83,22 +99,43 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
       .then((rawClip) => {
         if (cancelled) return;
         const normalizedClip = normalizeAnimationClip(rawClip, root);
-        mixer.stopAllAction();
-        const action = mixer.clipAction(normalizedClip);
-        action.reset();
-        action.play();
-        action.paused = false;
 
-        actionRef.current = action;
+        // Retire any older crossfade source before moving current active action into prev slot
+        if (prevActionRef.current && prevActionRef.current !== activeActionRef.current) {
+          prevActionRef.current.stop();
+        }
+
+        const previous = activeActionRef.current;
+        const nextAction = mixer.clipAction(normalizedClip);
+        nextAction.reset();
+        nextAction.enabled = true;
+        nextAction.play();
+        nextAction.paused = false;
+
+        if (previous && previous !== nextAction) {
+          prevActionRef.current = previous;
+          prevFrozenTimeRef.current = previous.time;
+          crossfadeElapsedRef.current = 0;
+          previous.setEffectiveWeight(1);
+          nextAction.setEffectiveWeight(0);
+        } else {
+          prevActionRef.current = null;
+          crossfadeElapsedRef.current = CROSSFADE_DURATION_SEC;
+          nextAction.setEffectiveWeight(1);
+        }
+
+        activeActionRef.current = nextAction;
         clipDurationRef.current = normalizedClip.duration > 0 ? normalizedClip.duration : 1;
 
         const initialPhase = useAppStore.getState().phase;
-        mixer.setTime(initialPhase * clipDurationRef.current);
+        nextAction.time = initialPhase * clipDurationRef.current;
+        mixer.update(0);
         onStatusChange?.({ loading: false, error: null });
       })
       .catch((err) => {
         if (cancelled) return;
-        const message = err instanceof Error ? err.message : `动作轨道加载失败：${exercise.animationFile}`;
+        const message =
+          err instanceof Error ? err.message : `动作轨道加载失败：${exercise.animationFile}`;
         onStatusChange?.({ loading: false, error: message });
       });
 
@@ -107,23 +144,48 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
     };
   }, [currentExerciseId, modelRoot, onStatusChange]);
 
-  // 3. Per-frame animation evaluation & material heatmap sync
+  // 3. Per-frame animation evaluation (with CrossFade) & material heatmap sync
   useFrame((_, delta) => {
     const indexed = indexedRef.current;
     const mixer = mixerRef.current;
     if (!indexed) return;
 
     const state = useAppStore.getState();
+    const dt = Math.min(delta, 0.05);
     let phase = state.phase;
 
     if (state.isPlaying) {
-      const dt = Math.min(delta, 0.05);
       phase = (phase + dt * BASE_CYCLES_PER_SECOND * state.speed) % 1;
       state.setPhase(phase, false);
     }
 
-    if (mixer && actionRef.current) {
-      mixer.setTime(phase * clipDurationRef.current);
+    const activeAction = activeActionRef.current;
+    if (mixer && activeAction) {
+      activeAction.time = phase * clipDurationRef.current;
+
+      const prevAction = prevActionRef.current;
+      if (prevAction && state.isPlaying && crossfadeElapsedRef.current < CROSSFADE_DURATION_SEC) {
+        crossfadeElapsedRef.current = Math.min(
+          CROSSFADE_DURATION_SEC,
+          crossfadeElapsedRef.current + dt,
+        );
+        const alpha = crossfadeElapsedRef.current / CROSSFADE_DURATION_SEC;
+        prevAction.time = prevFrozenTimeRef.current;
+        prevAction.setEffectiveWeight(1 - alpha);
+        activeAction.setEffectiveWeight(alpha);
+
+        if (alpha >= 1) {
+          prevAction.stop();
+          prevActionRef.current = null;
+          activeAction.setEffectiveWeight(1);
+        }
+      } else if (prevAction) {
+        prevAction.stop();
+        prevActionRef.current = null;
+        activeAction.setEffectiveWeight(1);
+      }
+
+      mixer.update(0);
     }
 
     const exercise = getExerciseById(state.currentExerciseId);
@@ -137,31 +199,37 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
       selectedMuscleId: state.selectedMuscleId,
       showSkeleton: state.showSkeleton,
       hideInactiveMuscles: state.hideInactiveMuscles,
+      peelSuperficial: state.peelSuperficial,
       inactiveOpacity: state.inactiveOpacity,
       pulseFactor,
     });
   });
 
-  const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
-    const muscleId = e.object.userData?.muscleId as string | undefined;
-    if (!muscleId) return;
-    e.stopPropagation();
-    document.body.style.cursor = 'pointer';
-    setHoveredMuscle(muscleId);
+  const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
+    const muscleId = findPickableMuscleId(e.intersections);
+    if (muscleId) {
+      e.stopPropagation();
+      document.body.style.cursor = 'pointer';
+      if (useAppStore.getState().hoveredMuscleId !== muscleId) {
+        setHoveredMuscle(muscleId);
+      }
+    } else {
+      document.body.style.cursor = 'auto';
+      if (useAppStore.getState().hoveredMuscleId !== null) {
+        setHoveredMuscle(null);
+      }
+    }
   };
 
-  const handlePointerOut = (e: ThreeEvent<PointerEvent>) => {
-    const muscleId = e.object.userData?.muscleId as string | undefined;
-    if (!muscleId) return;
-    e.stopPropagation();
+  const handlePointerOut = () => {
     document.body.style.cursor = 'auto';
-    if (useAppStore.getState().hoveredMuscleId === muscleId) {
+    if (useAppStore.getState().hoveredMuscleId !== null) {
       setHoveredMuscle(null);
     }
   };
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
-    const muscleId = e.object.userData?.muscleId as string | undefined;
+    const muscleId = findPickableMuscleId(e.intersections);
     if (!muscleId) return;
     e.stopPropagation();
     selectMuscle(muscleId, false);
@@ -213,7 +281,7 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
       {modelRoot && (
         <primitive
           object={modelRoot}
-          onPointerOver={handlePointerOver}
+          onPointerMove={handlePointerMove}
           onPointerOut={handlePointerOut}
           onClick={handleClick}
         />

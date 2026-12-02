@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROLE_SPECS } from '../data/catalog';
+import { MUSCLE_BY_ID, ROLE_SPECS } from '../data/catalog';
 import type { ContractionType, ExerciseDefinition, ExerciseMuscleActivation } from '../types/anatomy';
 import type { IndexedAnatomyScene } from './meshValidator';
 
@@ -10,6 +10,7 @@ export interface MaterialSyncParams {
   selectedMuscleId: string | null;
   showSkeleton: boolean;
   hideInactiveMuscles: boolean;
+  peelSuperficial: boolean;
   inactiveOpacity: number;
   pulseFactor: number;
 }
@@ -20,6 +21,9 @@ const INACTIVE_COLOR = new THREE.Color('#64748b');
 const INACTIVE_FOCUSED_COLOR = new THREE.Color('#94a3b8');
 const INACTIVE_EMISSIVE = new THREE.Color('#000000');
 const INACTIVE_FOCUSED_EMISSIVE = new THREE.Color('#334155');
+const PEELED_GHOST_COLOR = new THREE.Color('#475569');
+
+export const PEELED_GHOST_OPACITY = 0.06;
 
 const ROLE_COLORS = {
   primary: {
@@ -40,6 +44,7 @@ export const RENDER_ORDER = {
   BONE: 1,
   ACTIVE_MUSCLE: 2,
   TRANSPARENT_MUSCLE: 3,
+  PEELED_GHOST: 4,
 } as const;
 
 function applyTransparency(
@@ -67,6 +72,7 @@ export function syncAnatomyMaterials(
     selectedMuscleId,
     showSkeleton,
     hideInactiveMuscles,
+    peelSuperficial,
     inactiveOpacity,
     pulseFactor,
   } = params;
@@ -80,6 +86,7 @@ export function syncAnatomyMaterials(
   for (const boneMesh of indexed.boneMeshes) {
     boneMesh.visible = showSkeleton;
     boneMesh.renderOrder = RENDER_ORDER.BONE;
+    boneMesh.userData.raycastDisabled = false;
     const mat = boneMesh.material as THREE.MeshStandardMaterial;
     mat.color.copy(BONE_COLOR);
     mat.emissive.copy(BONE_EMISSIVE);
@@ -89,18 +96,35 @@ export function syncAnatomyMaterials(
     applyTransparency(mat, false, 1.0, true);
   }
 
-  // 2. Indexed anatomical muscles (active heatmap vs translucent inactive)
+  // 2. Indexed anatomical muscles (peeled ghost vs active heatmap vs translucent inactive)
   for (const [muscleId, meshes] of indexed.muscleMeshesById.entries()) {
+    const muscleDef = MUSCLE_BY_ID[muscleId];
+    const isSuperficial = muscleDef?.layer === 'superficial';
     const activation = activeById.get(muscleId);
     const isFocused = hoveredMuscleId === muscleId || selectedMuscleId === muscleId;
 
     for (const mesh of meshes) {
       const mat = mesh.material as THREE.MeshStandardMaterial;
 
+      // Superficial peel mode: fade superficial muscles into a 6% ghost silhouette & allow raycast passthrough
+      if (peelSuperficial && isSuperficial) {
+        mesh.visible = true;
+        mesh.renderOrder = RENDER_ORDER.PEELED_GHOST;
+        mesh.userData.raycastDisabled = true;
+        mat.color.copy(PEELED_GHOST_COLOR);
+        mat.emissive.copy(INACTIVE_EMISSIVE);
+        mat.emissiveIntensity = 0;
+        mat.roughness = 0.65;
+        mat.metalness = 0.02;
+        applyTransparency(mat, true, PEELED_GHOST_OPACITY, false);
+        continue;
+      }
+
       if (activation) {
         const palette = ROLE_COLORS[activation.role];
         mesh.visible = true;
         mesh.renderOrder = RENDER_ORDER.ACTIVE_MUSCLE;
+        mesh.userData.raycastDisabled = false;
         mat.color.copy(palette.color);
         mat.emissive.copy(palette.emissive);
         mat.roughness = 0.36;
@@ -120,9 +144,11 @@ export function syncAnatomyMaterials(
         applyTransparency(mat, false, 1.0, true);
       } else if (hideInactiveMuscles) {
         mesh.visible = false;
+        mesh.userData.raycastDisabled = true;
       } else {
         mesh.visible = true;
         mesh.renderOrder = RENDER_ORDER.TRANSPARENT_MUSCLE;
+        mesh.userData.raycastDisabled = false;
         mat.color.copy(isFocused ? INACTIVE_FOCUSED_COLOR : INACTIVE_COLOR);
         mat.emissive.copy(isFocused ? INACTIVE_FOCUSED_EMISSIVE : INACTIVE_EMISSIVE);
         mat.emissiveIntensity = isFocused ? 0.35 : 0;
@@ -138,10 +164,11 @@ export function syncAnatomyMaterials(
   for (const mesh of indexed.unmatchedMeshes) {
     mesh.visible = !hideInactiveMuscles;
     mesh.renderOrder = RENDER_ORDER.TRANSPARENT_MUSCLE;
+    mesh.userData.raycastDisabled = true;
     const mat = mesh.material as THREE.MeshStandardMaterial;
     mat.color.copy(INACTIVE_COLOR);
     mat.emissive.copy(INACTIVE_EMISSIVE);
     mat.emissiveIntensity = 0;
-    applyTransparency(mat, true, inactiveOpacity, false);
+    applyTransparency(mat, true, peelSuperficial ? PEELED_GHOST_OPACITY : inactiveOpacity, false);
   }
 }

@@ -11,6 +11,10 @@ dist-ssr/
 .vite/
 coverage/
 
+# Python bytecode
+__pycache__/
+*.pyc
+
 # Logs
 *.log
 npm-debug.log*

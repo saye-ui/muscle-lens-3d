@@ -1,9 +1,21 @@
 import { create } from 'zustand';
-import { EXERCISES, getExerciseById, getExercisesByMuscle, MUSCLE_BY_ID } from '../data/catalog';
-import type { CameraPreset, MeshValidationReport, PlaybackSpeed } from '../types/anatomy';
+import {
+  EXERCISES,
+  filterExercises,
+  getExerciseById,
+  getExercisesByMuscle,
+  MUSCLE_BY_ID,
+} from '../data/catalog';
+import type {
+  CameraPreset,
+  MeshValidationReport,
+  PatternGroup,
+  PlaybackSpeed,
+} from '../types/anatomy';
 
 interface AppState {
   currentExerciseId: string;
+  patternGroup: PatternGroup;
   filterMuscleId: string | null;
   hoveredMuscleId: string | null;
   selectedMuscleId: string | null;
@@ -14,6 +26,7 @@ interface AppState {
 
   showSkeleton: boolean;
   hideInactiveMuscles: boolean;
+  peelSuperficial: boolean;
   inactiveOpacity: number;
 
   cameraPreset: CameraPreset;
@@ -22,6 +35,7 @@ interface AppState {
   validationReport: MeshValidationReport | null;
 
   selectExercise: (exerciseId: string) => void;
+  setPatternGroup: (group: PatternGroup) => void;
   setFilterMuscle: (muscleId: string | null) => void;
   setHoveredMuscle: (muscleId: string | null) => void;
   selectMuscle: (muscleId: string | null, focusCamera?: boolean) => void;
@@ -33,6 +47,7 @@ interface AppState {
 
   setShowSkeleton: (show: boolean) => void;
   setHideInactiveMuscles: (hide: boolean) => void;
+  setPeelSuperficial: (peel: boolean) => void;
   setInactiveOpacity: (opacity: number) => void;
 
   setCameraPreset: (preset: CameraPreset) => void;
@@ -46,6 +61,7 @@ if (!initialExercise) {
 
 export const useAppStore = create<AppState>((set, get) => ({
   currentExerciseId: initialExercise.id,
+  patternGroup: 'all',
   filterMuscleId: null,
   hoveredMuscleId: null,
   selectedMuscleId: null,
@@ -56,6 +72,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   showSkeleton: true,
   hideInactiveMuscles: false,
+  peelSuperficial: false,
   inactiveOpacity: 0.18,
 
   cameraPreset: initialExercise.defaultCamera,
@@ -75,6 +92,26 @@ export const useAppStore = create<AppState>((set, get) => ({
     }));
   },
 
+  setPatternGroup: (group) => {
+    const state = get();
+    const matches = filterExercises(group, state.filterMuscleId);
+    const currentStillMatches = matches.some((ex) => ex.id === state.currentExerciseId);
+    const nextExercise = currentStillMatches
+      ? getExerciseById(state.currentExerciseId)
+      : matches[0];
+
+    set((prev) => ({
+      patternGroup: group,
+      selectedMuscleId: currentStillMatches ? prev.selectedMuscleId : null,
+      currentExerciseId: nextExercise ? nextExercise.id : prev.currentExerciseId,
+      phase: currentStillMatches ? prev.phase : 0,
+      cameraPreset: nextExercise ? nextExercise.defaultCamera : prev.cameraPreset,
+      cameraRequestNonce: currentStillMatches
+        ? prev.cameraRequestNonce
+        : prev.cameraRequestNonce + 1,
+    }));
+  },
+
   setFilterMuscle: (muscleId) => {
     if (!muscleId) {
       set({ filterMuscleId: null });
@@ -86,6 +123,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const nextExercise = currentStillMatches ? getExerciseById(currentId) : matches[0];
 
     set((state) => ({
+      patternGroup: 'all',
       filterMuscleId: muscleId,
       selectedMuscleId: null,
       currentExerciseId: nextExercise ? nextExercise.id : state.currentExerciseId,
@@ -105,10 +143,13 @@ export const useAppStore = create<AppState>((set, get) => ({
       return;
     }
     const muscle = MUSCLE_BY_ID[muscleId];
+    const shouldAutoPeel = focusCamera && muscle?.layer === 'deep';
     set((state) => ({
       selectedMuscleId: muscleId,
+      peelSuperficial: shouldAutoPeel ? true : state.peelSuperficial,
       cameraPreset: focusCamera && muscle ? muscle.defaultCamera : state.cameraPreset,
-      cameraRequestNonce: focusCamera && muscle ? state.cameraRequestNonce + 1 : state.cameraRequestNonce,
+      cameraRequestNonce:
+        focusCamera && muscle ? state.cameraRequestNonce + 1 : state.cameraRequestNonce,
     }));
   },
 
@@ -130,6 +171,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   setShowSkeleton: (show) => set({ showSkeleton: show }),
 
   setHideInactiveMuscles: (hide) => set({ hideInactiveMuscles: hide }),
+
+  setPeelSuperficial: (peel) => set({ peelSuperficial: peel }),
 
   setInactiveOpacity: (opacity) => {
     const clamped = Math.max(0, Math.min(0.45, opacity));

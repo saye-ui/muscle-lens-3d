@@ -57,7 +57,12 @@ export function indexAndValidateScene(
     obj.castShadow = true;
     obj.receiveShadow = true;
 
-    // Ensure every mesh owns an isolated MeshStandardMaterial instance so per-muscle updates never leak.
+    // Prevent SkinnedMesh bounds culling flicker during wide-range rigged animations (e.g. Z-Anatomy GLB)
+    if (obj instanceof THREE.SkinnedMesh) {
+      obj.frustumCulled = false;
+    }
+
+    // Isolate MeshStandardMaterial per mesh so per-muscle heatmap/transparency updates never leak.
     obj.material = new THREE.MeshStandardMaterial({
       color: 0x94a3b8,
       roughness: 0.44,
@@ -68,6 +73,7 @@ export function indexAndValidateScene(
 
     if (isBoneMeshName(name)) {
       obj.userData.anatomyKind = 'bone';
+      obj.userData.raycastDisabled = false;
       delete obj.userData.muscleId;
       boneMeshes.push(obj);
       return;
@@ -77,6 +83,7 @@ export function indexAndValidateScene(
     if (muscleId) {
       obj.userData.anatomyKind = 'muscle';
       obj.userData.muscleId = muscleId;
+      obj.userData.raycastDisabled = false;
       const list = muscleMeshesById.get(muscleId);
       if (list) {
         list.push(obj);
@@ -88,6 +95,7 @@ export function indexAndValidateScene(
     }
 
     obj.userData.anatomyKind = 'unmatched';
+    obj.userData.raycastDisabled = true;
     delete obj.userData.muscleId;
     unmatchedMeshes.push(obj);
     unmatchedMeshNames.push(name || '(unnamed_mesh)');
