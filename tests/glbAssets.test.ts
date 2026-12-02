@@ -10,7 +10,7 @@ import { isBoneMeshName, parseMuscleIdFromMeshName } from '../src/engine/meshVal
 const PUBLIC_DIR = path.resolve(process.cwd(), 'public');
 
 describe('Generated GLB / Draco Asset Contract', () => {
-  it('verifies human_muscles_v1.glb uses Draco and matches all 15 canonical muscles (_l/_r)', async () => {
+  it('verifies human_muscles_v1.glb (CSP-safe) and human_muscles_v1.draco.glb match all 15 canonical muscles (_l/_r)', async () => {
     const io = new NodeIO()
       .registerExtensions([KHRDracoMeshCompression])
       .registerDependencies({
@@ -19,14 +19,23 @@ describe('Generated GLB / Draco Asset Contract', () => {
       });
 
     const modelPath = path.join(PUBLIC_DIR, 'models', 'human_muscles_v1.glb');
+    const dracoPath = path.join(PUBLIC_DIR, 'models', 'human_muscles_v1.draco.glb');
     expect(fs.existsSync(modelPath)).toBe(true);
+    expect(fs.existsSync(dracoPath)).toBe(true);
 
     const doc = await io.read(modelPath);
-    const hasDraco = doc
+    const standardUsesDraco = doc
       .getRoot()
       .listExtensionsUsed()
       .some((ext) => ext.extensionName === 'KHR_draco_mesh_compression');
-    expect(hasDraco).toBe(true);
+    expect(standardUsesDraco).toBe(false);
+
+    const dracoDoc = await io.read(dracoPath);
+    const dracoUsesDraco = dracoDoc
+      .getRoot()
+      .listExtensionsUsed()
+      .some((ext) => ext.extensionName === 'KHR_draco_mesh_compression');
+    expect(dracoUsesDraco).toBe(true);
 
     const knownSet = new Set(MUSCLES.map((m) => m.id));
     const meshNames = doc.getRoot().listMeshes().map((m) => m.getName());

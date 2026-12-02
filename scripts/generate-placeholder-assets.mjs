@@ -645,17 +645,27 @@ async function buildMainModel(io) {
     addGeometryMesh(doc, buffer, bones[legKey], `calves_${side}`, calvesGeom, muscleBaseMaterial);
   }
 
-  // Apply Draco compression to main model
+  // 1. Export universal standard GLB (zero Web Worker required, works under strict CSP worker-src 'none')
+  const standardOutPath = path.join(MODELS_DIR, 'human_muscles_v1.glb');
+  await io.write(standardOutPath, doc);
+  const standardStats = fs.statSync(standardOutPath);
+  console.log(
+    `Generated ${path.relative(ROOT_DIR, standardOutPath)} (${(standardStats.size / 1024).toFixed(1)} KB, standard GLB)`,
+  );
+
+  // 2. Also export Draco-compressed GLB variant to keep the Draco compression pipeline verified
   doc.createExtension(KHRDracoMeshCompression).setRequired(true).setEncoderOptions({
     method: KHRDracoMeshCompression.EncoderMethod.EDGEBREAKER,
     encodeSpeed: 5,
     decodeSpeed: 5,
   });
 
-  const outPath = path.join(MODELS_DIR, 'human_muscles_v1.glb');
-  await io.write(outPath, doc);
-  const stats = fs.statSync(outPath);
-  console.log(`Generated ${path.relative(ROOT_DIR, outPath)} (${(stats.size / 1024).toFixed(1)} KB, Draco compressed)`);
+  const dracoOutPath = path.join(MODELS_DIR, 'human_muscles_v1.draco.glb');
+  await io.write(dracoOutPath, doc);
+  const dracoStats = fs.statSync(dracoOutPath);
+  console.log(
+    `Generated ${path.relative(ROOT_DIR, dracoOutPath)} (${(dracoStats.size / 1024).toFixed(1)} KB, Draco compressed)`,
+  );
 }
 
 function repDepth(phase) {
