@@ -62,17 +62,18 @@ describe('Generated GLB / Draco Asset Contract', () => {
 
     expect(unmatched).toEqual([]);
     expect(boneCount).toBeGreaterThan(10);
-    expect(matchedSides.size).toBe(15);
+    expect(matchedSides.size).toBe(25);
 
     for (const muscle of MUSCLES) {
       const sides = matchedSides.get(muscle.id);
-      expect(sides?.has('l')).toBe(true);
-      expect(sides?.has('r')).toBe(true);
+      expect(sides?.has('l'), `Missing ${muscle.id}_l`).toBe(true);
+      expect(sides?.has('r'), `Missing ${muscle.id}_r`).toBe(true);
     }
   });
 
-  it('verifies every exercise animationFile exists and contains a valid animation clip', async () => {
+  it('verifies all 12 exercise animationFiles exist and contain valid animation clips', async () => {
     const io = new NodeIO();
+    expect(EXERCISES).toHaveLength(12);
 
     for (const exercise of EXERCISES) {
       const rel = exercise.animationFile.replace(/^\//, '');

@@ -643,6 +643,162 @@ async function buildMainModel(io) {
       }),
     ]);
     addGeometryMesh(doc, buffer, bones[legKey], `calves_${side}`, calvesGeom, muscleBaseMaterial);
+
+    // --- 10 Phase 2 Canonical Muscle Groups (Deep & Additional Surface Layers) ---
+
+    // 16. serratus_anterior (deep lateral ribcage slips)
+    const serratusGeom = mergeGeometries([
+      sculptEllipsoid({
+        scale: [0.028, 0.026, 0.068],
+        position: [s * 0.148, 0.325, 0.028],
+        rotation: [0.22, s * 0.25, -s * 0.35],
+      }),
+      sculptEllipsoid({
+        scale: [0.028, 0.026, 0.070],
+        position: [s * 0.152, 0.285, 0.022],
+        rotation: [0.22, s * 0.25, -s * 0.35],
+      }),
+      sculptEllipsoid({
+        scale: [0.026, 0.024, 0.066],
+        position: [s * 0.146, 0.245, 0.018],
+        rotation: [0.22, s * 0.25, -s * 0.35],
+      }),
+    ]);
+    addGeometryMesh(doc, buffer, bones.Spine, `serratus_anterior_${side}`, serratusGeom, muscleBaseMaterial);
+
+    // 17. rotator_cuff (deep supraspinatus + infraspinatus/teres minor on posterior scapula)
+    const rotatorCuffGeom = mergeGeometries([
+      sculptEllipsoid({
+        scale: [0.062, 0.024, 0.032],
+        position: [s * 0.132, 0.456, -0.056],
+        rotation: [0, s * 0.18, -s * 0.18],
+      }),
+      sculptEllipsoid({
+        scale: [0.066, 0.048, 0.030],
+        position: [s * 0.126, 0.402, -0.074],
+        rotation: [0.12, -s * 0.16, -s * 0.22],
+        taperY: 0.16,
+      }),
+    ]);
+    addGeometryMesh(doc, buffer, bones.Spine, `rotator_cuff_${side}`, rotatorCuffGeom, muscleBaseMaterial);
+
+    // 18. brachialis (deep beneath biceps brachii on distal anterior humerus)
+    addGeometryMesh(
+      doc,
+      buffer,
+      bones[armKey],
+      `brachialis_${side}`,
+      sculptEllipsoid({
+        scale: [0.034, 0.088, 0.032],
+        position: [s * 0.016, -0.195, 0.018],
+        taperY: -0.1,
+      }),
+      muscleBaseMaterial,
+    );
+
+    // 19. forearm_extensors (posterior-lateral forearm & brachioradialis)
+    addGeometryMesh(
+      doc,
+      buffer,
+      bones[foreKey],
+      `forearm_extensors_${side}`,
+      sculptEllipsoid({
+        scale: [0.034, 0.118, 0.034],
+        position: [s * 0.018, -0.098, -0.018],
+        rotation: [0, 0, -s * 0.08],
+        taperY: 0.36,
+      }),
+      muscleBaseMaterial,
+    );
+
+    // 20. trapezius_upper (neck-to-acromion upper trap collar)
+    addGeometryMesh(
+      doc,
+      buffer,
+      bones.Spine,
+      `trapezius_upper_${side}`,
+      sculptEllipsoid({
+        scale: [0.082, 0.052, 0.046],
+        position: [s * 0.078, 0.488, -0.042],
+        rotation: [0.16, s * 0.12, -s * 0.46],
+        taperY: -0.14,
+      }),
+      muscleBaseMaterial,
+    );
+
+    // 21. teres_major (deep lateral scapular edge to upper humerus)
+    addGeometryMesh(
+      doc,
+      buffer,
+      bones.Spine,
+      `teres_major_${side}`,
+      sculptEllipsoid({
+        scale: [0.058, 0.028, 0.032],
+        position: [s * 0.148, 0.362, -0.070],
+        rotation: [0.08, -s * 0.24, s * 0.32],
+      }),
+      muscleBaseMaterial,
+    );
+
+    // 22. obliques (superficial lateral abdominal wall)
+    addGeometryMesh(
+      doc,
+      buffer,
+      bones.Spine,
+      `obliques_${side}`,
+      sculptEllipsoid({
+        scale: [0.046, 0.128, 0.072],
+        position: [s * 0.124, 0.162, 0.034],
+        rotation: [0, s * 0.18, s * 0.12],
+        taperY: 0.1,
+      }),
+      muscleBaseMaterial,
+    );
+
+    // 23. transversus_abdominis (deep horizontal core corset tucked inside abs/obliques)
+    addGeometryMesh(
+      doc,
+      buffer,
+      bones.Spine,
+      `transversus_abdominis_${side}`,
+      sculptEllipsoid({
+        scale: [0.078, 0.115, 0.064],
+        position: [s * 0.076, 0.158, 0.062],
+        rotation: [0, s * 0.35, 0],
+        flattenZ: 0.25,
+      }),
+      muscleBaseMaterial,
+    );
+
+    // 24. gluteus_medius (deep upper-lateral hip abductor above gluteus maximus)
+    addGeometryMesh(
+      doc,
+      buffer,
+      bones.Hips,
+      `gluteus_medius_${side}`,
+      sculptEllipsoid({
+        scale: [0.054, 0.074, 0.068],
+        position: [s * 0.136, 0.052, -0.028],
+        rotation: [0.06, -s * 0.18, -s * 0.22],
+        taperY: 0.22,
+      }),
+      muscleBaseMaterial,
+    );
+
+    // 25. adductors (deep inner thigh group)
+    addGeometryMesh(
+      doc,
+      buffer,
+      bones[legUpKey],
+      `adductors_${side}`,
+      sculptEllipsoid({
+        scale: [0.044, 0.155, 0.052],
+        position: [-s * 0.044, -0.172, 0.002],
+        rotation: [0, 0, s * 0.14],
+        taperY: 0.34,
+      }),
+      muscleBaseMaterial,
+    );
   }
 
   // 1. Export universal standard GLB (zero Web Worker required, works under strict CSP worker-src 'none')
@@ -808,6 +964,66 @@ const EXERCISE_POSE_EVALUATORS = {
     p.RightForeArm.rot = [-1.45, 0, 0];
     p.LeftFoot.rot = [1.2, 0, 0];
     p.RightFoot.rot = [1.2, 0, 0];
+    return p;
+  },
+
+  romanian_deadlift(phase) {
+    const p = defaultPose();
+    const t = repDepth(phase);
+    p.Hips.pos = [0, 0.96 - t * 0.09, -t * 0.22];
+    p.Spine.rot = [t * 1.18, 0, 0];
+    p.Neck.rot = [-t * 0.45, 0, 0];
+
+    p.LeftUpLeg.rot = [-t * 0.30, 0, 0.06];
+    p.RightUpLeg.rot = [-t * 0.30, 0, -0.06];
+    p.LeftLeg.rot = [t * 0.28, 0, 0];
+    p.RightLeg.rot = [t * 0.28, 0, 0];
+
+    // Arms stay nearly vertical in world space as torso hinges forward
+    p.LeftArm.rot = [-t * 1.12, 0, 0.05];
+    p.RightArm.rot = [-t * 1.12, 0, -0.05];
+    return p;
+  },
+
+  parallel_bar_dip(phase) {
+    const p = defaultPose();
+    const t = repDepth(phase);
+    p.Hips.pos = [0, 1.24 - t * 0.24, 0];
+    p.Spine.rot = [0.22 + t * 0.14, 0, 0];
+    p.Neck.rot = [-0.15, 0, 0];
+
+    p.LeftUpLeg.rot = [-0.15, 0, 0.06];
+    p.RightUpLeg.rot = [-0.15, 0, -0.06];
+    p.LeftLeg.rot = [1.35, 0, 0];
+    p.RightLeg.rot = [1.35, 0, 0];
+
+    p.LeftArm.rot = [0.18 + t * 0.92, 0, 0.16 + t * 0.26];
+    p.RightArm.rot = [0.18 + t * 0.92, 0, -(0.16 + t * 0.26)];
+    p.LeftForeArm.rot = [-0.18 - t * 1.55, 0, 0];
+    p.RightForeArm.rot = [-0.18 - t * 1.55, 0, 0];
+    return p;
+  },
+
+  hammer_curl(phase) {
+    const p = defaultPose();
+    const t = repDepth(phase);
+    p.LeftArm.rot = [0.04, 0, 0.15];
+    p.RightArm.rot = [0.04, 0, -0.15];
+    // Neutral grip orientation with pure elbow flexion
+    p.LeftForeArm.rot = [-0.12 - t * 2.02, -0.35, 0];
+    p.RightForeArm.rot = [-0.12 - t * 2.02, 0.35, 0];
+    return p;
+  },
+
+  standing_calf_raise(phase) {
+    const p = defaultPose();
+    const t = repDepth(phase);
+    p.Hips.pos = [0, 0.96 + t * 0.105, t * 0.02];
+    p.Spine.rot = [-t * 0.03, 0, 0];
+    p.LeftFoot.rot = [t * 0.56, 0, 0];
+    p.RightFoot.rot = [t * 0.56, 0, 0];
+    p.LeftArm.rot = [0, 0, 0.12];
+    p.RightArm.rot = [0, 0, -0.12];
     return p;
   },
 };
