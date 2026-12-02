@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { DRACOLoader, GLTFLoader } from 'three-stdlib';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 let sharedLoader: GLTFLoader | null = null;
 const animationCache = new Map<string, Promise<THREE.AnimationClip>>();

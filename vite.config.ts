@@ -13,12 +13,17 @@ export default defineConfig({
     port: 5173,
     allowedHosts: true,
   },
+  optimizeDeps: {
+    esbuildOptions: {
+      minify: true,
+    },
+  },
   build: {
     rollupOptions: {
       output: {
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'zustand'],
-          'vendor-three': ['three', 'three-stdlib'],
+          'vendor-three': ['three'],
           'vendor-r3f': ['@react-three/fiber', '@react-three/drei'],
         },
       },
