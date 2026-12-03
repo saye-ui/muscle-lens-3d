@@ -198,6 +198,7 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
       hoveredMuscleId: state.hoveredMuscleId,
       selectedMuscleId: state.selectedMuscleId,
       showSkeleton: state.showSkeleton,
+      boneOpacity: state.boneOpacity,
       hideInactiveMuscles: state.hideInactiveMuscles,
       peelSuperficial: state.peelSuperficial,
       inactiveOpacity: state.inactiveOpacity,

@@ -25,6 +25,7 @@ interface AppState {
   phase: number;
 
   showSkeleton: boolean;
+  boneOpacity: number;
   hideInactiveMuscles: boolean;
   peelSuperficial: boolean;
   autoPeeledForDeep: boolean;
@@ -47,6 +48,7 @@ interface AppState {
   setPhase: (phase: number, pausePlayback?: boolean) => void;
 
   setShowSkeleton: (show: boolean) => void;
+  setBoneOpacity: (opacity: number) => void;
   setHideInactiveMuscles: (hide: boolean) => void;
   setPeelSuperficial: (peel: boolean) => void;
   setInactiveOpacity: (opacity: number) => void;
@@ -72,6 +74,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   phase: 0,
 
   showSkeleton: true,
+  boneOpacity: 0.55,
   hideInactiveMuscles: false,
   peelSuperficial: false,
   autoPeeledForDeep: false,
@@ -200,6 +203,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setShowSkeleton: (show) => set({ showSkeleton: show }),
+
+  setBoneOpacity: (opacity) => {
+    const clamped = Math.max(0.1, Math.min(1.0, opacity));
+    set({ boneOpacity: clamped });
+  },
 
   setHideInactiveMuscles: (hide) => set({ hideInactiveMuscles: hide }),
 

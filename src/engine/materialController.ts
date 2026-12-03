@@ -9,6 +9,7 @@ export interface MaterialSyncParams {
   hoveredMuscleId: string | null;
   selectedMuscleId: string | null;
   showSkeleton: boolean;
+  boneOpacity?: number;
   hideInactiveMuscles: boolean;
   peelSuperficial: boolean;
   inactiveOpacity: number;
@@ -71,6 +72,7 @@ export function syncAnatomyMaterials(
     hoveredMuscleId,
     selectedMuscleId,
     showSkeleton,
+    boneOpacity = 0.55,
     hideInactiveMuscles,
     peelSuperficial,
     inactiveOpacity,
@@ -82,7 +84,9 @@ export function syncAnatomyMaterials(
     activeById.set(activation.muscleId, activation);
   }
 
-  // 1. Matte white skeleton layer (rigid, opaque)
+  // 1. Skeleton layer (matte white, supports adjustable X-ray translucency)
+  const clampedBoneOpacity = Math.max(0.08, Math.min(1.0, boneOpacity));
+  const boneIsTranslucent = clampedBoneOpacity < 0.99;
   for (const boneMesh of indexed.boneMeshes) {
     boneMesh.visible = showSkeleton;
     boneMesh.renderOrder = RENDER_ORDER.BONE;
@@ -90,10 +94,10 @@ export function syncAnatomyMaterials(
     const mat = boneMesh.material as THREE.MeshStandardMaterial;
     mat.color.copy(BONE_COLOR);
     mat.emissive.copy(BONE_EMISSIVE);
-    mat.emissiveIntensity = 0.12;
+    mat.emissiveIntensity = boneIsTranslucent ? 0.16 : 0.12;
     mat.roughness = 0.56;
     mat.metalness = 0.06;
-    applyTransparency(mat, false, 1.0, true);
+    applyTransparency(mat, boneIsTranslucent, clampedBoneOpacity, !boneIsTranslucent);
   }
 
   // 2. Indexed anatomical muscles (peeled ghost vs active heatmap vs translucent inactive)

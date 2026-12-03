@@ -18,17 +18,21 @@ export function InfoPanel() {
   );
   const hoveredMuscleId = useAppStore((s) => s.hoveredMuscleId);
   const selectedMuscleId = useAppStore((s) => s.selectedMuscleId);
+  const showSkeleton = useAppStore((s) => s.showSkeleton);
+  const boneOpacity = useAppStore((s) => s.boneOpacity);
   const hideInactiveMuscles = useAppStore((s) => s.hideInactiveMuscles);
   const inactiveOpacity = useAppStore((s) => s.inactiveOpacity);
 
   const setHoveredMuscle = useAppStore((s) => s.setHoveredMuscle);
   const selectMuscle = useAppStore((s) => s.selectMuscle);
+  const setBoneOpacity = useAppStore((s) => s.setBoneOpacity);
   const setInactiveOpacity = useAppStore((s) => s.setInactiveOpacity);
 
   const exercise = getExerciseById(currentExerciseId);
   const currentPhase =
     exercise.phases.find((p) => p.id === activePhaseId) ?? exercise.phases[0]!;
   const roleSummary = getRoleSummary(exercise);
+  const boneOpacityPercent = Math.round(boneOpacity * 100);
   const opacityPercent = Math.round(inactiveOpacity * 100);
   const hasDeepMuscles = exercise.muscles.some(
     (m) => MUSCLE_BY_ID[m.muscleId]?.layer === 'deep',
@@ -185,8 +189,30 @@ export function InfoPanel() {
           </div>
         </div>
 
-        {/* Opacity Slider & Disclaimer */}
+        {/* Opacity Sliders & Disclaimer */}
         <div className="pt-3.5 border-t border-slate-800/80 space-y-3">
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <label
+              htmlFor="bone-opacity-slider"
+              className={`font-medium ${!showSkeleton ? 'text-slate-500' : 'text-slate-300'}`}
+            >
+              骨骼透明度
+            </label>
+            <input
+              id="bone-opacity-slider"
+              type="range"
+              min={10}
+              max={100}
+              value={boneOpacityPercent}
+              disabled={!showSkeleton}
+              onChange={(e) => setBoneOpacity(Number(e.target.value) / 100)}
+              className="studio-range w-32 disabled:opacity-40"
+            />
+            <span className="font-mono text-slate-400 w-9 text-right tabular-nums">
+              {!showSkeleton ? '隐藏' : `${boneOpacityPercent}%`}
+            </span>
+          </div>
+
           <div className="flex items-center justify-between gap-3 text-xs">
             <label
               htmlFor="inactive-opacity-slider"

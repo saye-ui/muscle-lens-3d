@@ -70,7 +70,7 @@ export function AnimationHud() {
         </div>
 
         <span className="text-[11px] text-slate-400 hidden md:inline">
-          拖拽旋转 · 滚轮缩放 · 点击肌肉反查
+          左键旋转 · 右键/Shift 上下平移 · 滚轮缩放 · 点击肌肉
         </span>
       </div>
 

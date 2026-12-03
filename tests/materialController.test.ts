@@ -72,6 +72,10 @@ describe('materialController', () => {
     expect(strayMat.depthWrite).toBe(false);
     expect(bone.visible).toBe(true);
     expect(bone.renderOrder).toBe(RENDER_ORDER.BONE);
+    const boneMat = bone.material as THREE.MeshStandardMaterial;
+    expect(boneMat.transparent).toBe(true);
+    expect(boneMat.depthWrite).toBe(false);
+    expect(boneMat.opacity).toBeCloseTo(0.55);
   });
 
   it('peels superficial muscles to 6% ghost with raycast passthrough while highlighting deep muscles', () => {

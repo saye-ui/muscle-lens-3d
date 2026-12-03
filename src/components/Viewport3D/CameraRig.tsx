@@ -6,11 +6,23 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useAppStore } from '../../store/useAppStore';
 import type { CameraPreset } from '../../types/anatomy';
 
-const CAMERA_PRESET_POSITIONS: Record<CameraPreset, { position: [number, number, number]; target: [number, number, number] }> = {
+const CAMERA_PRESET_POSITIONS: Record<
+  CameraPreset,
+  { position: [number, number, number]; target: [number, number, number] }
+> = {
   front: { position: [0, 1.08, 3.85], target: [0, 0.96, 0] },
   back: { position: [0, 1.08, -3.85], target: [0, 0.96, 0] },
   side: { position: [3.9, 1.06, 0], target: [0, 0.96, 0] },
   iso: { position: [2.15, 1.52, 3.45], target: [0, 0.96, 0] },
+};
+
+const PAN_BOUNDS = {
+  minX: -0.85,
+  maxX: 0.85,
+  minY: 0.15,
+  maxY: 1.78,
+  minZ: -0.85,
+  maxZ: 0.85,
 };
 
 export function CameraRig() {
@@ -50,6 +62,17 @@ export function CameraRig() {
       }
     }
 
+    // Clamp screen-space pan so the model always stays within view when panning vertically/horizontally
+    const prevX = controls.target.x;
+    const prevY = controls.target.y;
+    const prevZ = controls.target.z;
+    controls.target.x = THREE.MathUtils.clamp(prevX, PAN_BOUNDS.minX, PAN_BOUNDS.maxX);
+    controls.target.y = THREE.MathUtils.clamp(prevY, PAN_BOUNDS.minY, PAN_BOUNDS.maxY);
+    controls.target.z = THREE.MathUtils.clamp(prevZ, PAN_BOUNDS.minZ, PAN_BOUNDS.maxZ);
+    camera.position.x += controls.target.x - prevX;
+    camera.position.y += controls.target.y - prevY;
+    camera.position.z += controls.target.z - prevZ;
+
     controls.update();
   });
 
@@ -59,11 +82,13 @@ export function CameraRig() {
       makeDefault
       enableDamping
       dampingFactor={0.08}
-      enablePan={false}
-      minDistance={2.15}
+      enablePan
+      screenSpacePanning
+      panSpeed={0.85}
+      minDistance={1.5}
       maxDistance={6.2}
-      minPolarAngle={0.35}
-      maxPolarAngle={Math.PI * 0.72}
+      minPolarAngle={0.2}
+      maxPolarAngle={Math.PI * 0.82}
       target={[0, 0.96, 0]}
       onStart={() => {
         isTransitioningRef.current = false;
