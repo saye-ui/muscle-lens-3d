@@ -27,6 +27,7 @@ interface AppState {
   showSkeleton: boolean;
   hideInactiveMuscles: boolean;
   peelSuperficial: boolean;
+  autoPeeledForDeep: boolean;
   inactiveOpacity: number;
 
   cameraPreset: CameraPreset;
@@ -73,6 +74,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   showSkeleton: true,
   hideInactiveMuscles: false,
   peelSuperficial: false,
+  autoPeeledForDeep: false,
   inactiveOpacity: 0.18,
 
   cameraPreset: initialExercise.defaultCamera,
@@ -87,6 +89,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       phase: 0,
       selectedMuscleId: null,
       hoveredMuscleId: null,
+      peelSuperficial: state.autoPeeledForDeep ? false : state.peelSuperficial,
+      autoPeeledForDeep: false,
       cameraPreset: exercise.defaultCamera,
       cameraRequestNonce: state.cameraRequestNonce + 1,
     }));
@@ -103,6 +107,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((prev) => ({
       patternGroup: group,
       selectedMuscleId: currentStillMatches ? prev.selectedMuscleId : null,
+      peelSuperficial:
+        !currentStillMatches && prev.autoPeeledForDeep ? false : prev.peelSuperficial,
+      autoPeeledForDeep: !currentStillMatches ? false : prev.autoPeeledForDeep,
       currentExerciseId: nextExercise ? nextExercise.id : prev.currentExerciseId,
       phase: currentStillMatches ? prev.phase : 0,
       cameraPreset: nextExercise ? nextExercise.defaultCamera : prev.cameraPreset,
@@ -126,6 +133,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       patternGroup: 'all',
       filterMuscleId: muscleId,
       selectedMuscleId: null,
+      peelSuperficial: state.autoPeeledForDeep ? false : state.peelSuperficial,
+      autoPeeledForDeep: false,
       currentExerciseId: nextExercise ? nextExercise.id : state.currentExerciseId,
       phase: currentStillMatches ? state.phase : 0,
       cameraPreset: nextExercise ? nextExercise.defaultCamera : state.cameraPreset,
@@ -139,18 +148,40 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   selectMuscle: (muscleId, focusCamera = false) => {
     if (!muscleId) {
-      set({ selectedMuscleId: null });
+      set((state) => ({
+        selectedMuscleId: null,
+        peelSuperficial: state.autoPeeledForDeep ? false : state.peelSuperficial,
+        autoPeeledForDeep: false,
+      }));
       return;
     }
     const muscle = MUSCLE_BY_ID[muscleId];
-    const shouldAutoPeel = focusCamera && muscle?.layer === 'deep';
-    set((state) => ({
-      selectedMuscleId: muscleId,
-      peelSuperficial: shouldAutoPeel ? true : state.peelSuperficial,
-      cameraPreset: focusCamera && muscle ? muscle.defaultCamera : state.cameraPreset,
-      cameraRequestNonce:
-        focusCamera && muscle ? state.cameraRequestNonce + 1 : state.cameraRequestNonce,
-    }));
+    set((state) => {
+      let nextPeel = state.peelSuperficial;
+      let nextAutoPeeled = state.autoPeeledForDeep;
+
+      if (focusCamera && muscle) {
+        if (muscle.layer === 'deep') {
+          if (!state.peelSuperficial) {
+            nextPeel = true;
+            nextAutoPeeled = true;
+          }
+        } else {
+          // Clicking a superficial muscle card must restore superficial rendering so it is visible
+          nextPeel = false;
+          nextAutoPeeled = false;
+        }
+      }
+
+      return {
+        selectedMuscleId: muscleId,
+        peelSuperficial: nextPeel,
+        autoPeeledForDeep: nextAutoPeeled,
+        cameraPreset: focusCamera && muscle ? muscle.defaultCamera : state.cameraPreset,
+        cameraRequestNonce:
+          focusCamera && muscle ? state.cameraRequestNonce + 1 : state.cameraRequestNonce,
+      };
+    });
   },
 
   togglePlaying: () => set((state) => ({ isPlaying: !state.isPlaying })),
@@ -172,7 +203,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setHideInactiveMuscles: (hide) => set({ hideInactiveMuscles: hide }),
 
-  setPeelSuperficial: (peel) => set({ peelSuperficial: peel }),
+  setPeelSuperficial: (peel) => set({ peelSuperficial: peel, autoPeeledForDeep: false }),
 
   setInactiveOpacity: (opacity) => {
     const clamped = Math.max(0, Math.min(0.45, opacity));
