@@ -1,6 +1,6 @@
 {
-  "version": "2.0",
-  "description": "Maps Z-Anatomy English/Latin anatomical mesh names to MuscleLens 3D 25 canonical muscle IDs.",
+  "version": "2.1",
+  "description": "Maps real Z-Anatomy English/Latin anatomical mesh names to MuscleLens 3D 25 canonical muscle IDs.",
   "keepCollections": ["Skeletal", "Skeleton", "Bones", "Muscular", "Muscles", "Myology"],
   "dropCollections": [
     "Nervous",
@@ -22,70 +22,148 @@
     "Annotations",
     "Labels"
   ],
+  "excludeNamePatterns": [
+    "fascia",
+    "bursa",
+    "septum",
+    "sheath",
+    "retinaculum",
+    "aponeurosis",
+    "ligament",
+    "tendinous[\\s._-]*intersection",
+    "tendinous[\\s._-]*arch",
+    "linea[\\s._-]*alba",
+    "mesotendon",
+    "vincula",
+    "of[\\s._-]*foot",
+    "of[\\s._-]*hand",
+    "\\.(i|j|el|er|ol|or)$"
+  ],
   "sidePatterns": {
     "l": ["(?:^|[\\s._-])(left|sinister|sin)(?:$|[\\s._-])", "[._-]l(?:\\.\\d+)?$"],
     "r": ["(?:^|[\\s._-])(right|dexter|dex)(?:$|[\\s._-])", "[._-]r(?:\\.\\d+)?$"]
   },
   "muscles": {
-    "pectoralis_major": ["pectoralis[\\s._-]*major", "pectoralis[\\s._-]*(clavicular|sternocostal|abdominal)"],
-    "serratus_anterior": ["serratus[\\s._-]*anterior"],
-    "deltoid_anterior": ["deltoid[\\s._-]*(anterior|clavicular|front)", "anterior[\\s._-]*deltoid"],
-    "deltoid_lateral": ["deltoid[\\s._-]*(lateral|acromial|middle|medial)", "(lateral|middle)[\\s._-]*deltoid"],
-    "deltoid_posterior": ["deltoid[\\s._-]*(posterior|spinal|rear)", "posterior[\\s._-]*deltoid"],
-    "rotator_cuff": ["supraspinatus", "infraspinatus", "teres[\\s._-]*minor", "subscapularis"],
-    "biceps_brachii": ["biceps[\\s._-]*brachii"],
-    "brachialis": ["(?:^|[\\s._-])brachialis(?:$|[\\s._-])"],
-    "triceps_brachii": ["triceps[\\s._-]*brachii", "anconeus"],
+    "pectoralis_major": [
+      "pectoralis[\\s._-]*major"
+    ],
+    "serratus_anterior": [
+      "serratus[\\s._-]*anterior"
+    ],
+    "deltoid_anterior": [
+      "clavicular[\\s._-]*part[\\s._-]*of[\\s._-]*deltoid",
+      "deltoid[\\s._-]*(anterior|clavicular|front)",
+      "anterior[\\s._-]*deltoid"
+    ],
+    "deltoid_lateral": [
+      "acromial[\\s._-]*part[\\s._-]*of[\\s._-]*deltoid",
+      "deltoid[\\s._-]*(lateral|acromial|middle)",
+      "(lateral|middle)[\\s._-]*deltoid"
+    ],
+    "deltoid_posterior": [
+      "(scapular[\\s._-]*)?spinal[\\s._-]*part[\\s._-]*of[\\s._-]*deltoid",
+      "deltoid[\\s._-]*(posterior|spinal|rear)",
+      "posterior[\\s._-]*deltoid"
+    ],
+    "rotator_cuff": [
+      "supraspinatus",
+      "infraspinatus",
+      "teres[\\s._-]*minor",
+      "subscapularis"
+    ],
+    "biceps_brachii": [
+      "biceps[\\s._-]*brachii"
+    ],
+    "brachialis": [
+      "(?:^|[\\s._-])brachialis(?:$|[\\s._-])"
+    ],
+    "triceps_brachii": [
+      "triceps[\\s._-]*brachii",
+      "anconeus"
+    ],
     "forearm_flexors": [
       "flexor[\\s._-]*carpi",
-      "flexor[\\s._-]*digitorum",
-      "flexor[\\s._-]*pollicis",
+      "flexor[\\s._-]*digitorum[\\s._-]*(superficialis|profundus)",
+      "flexor[\\s._-]*pollicis[\\s._-]*longus",
       "palmaris[\\s._-]*longus",
       "pronator[\\s._-]*(teres|quadratus)"
     ],
     "forearm_extensors": [
       "brachioradialis",
       "extensor[\\s._-]*carpi",
-      "extensor[\\s._-]*digitorum",
-      "extensor[\\s._-]*digiti",
-      "extensor[\\s._-]*pollicis",
+      "extensor[\\s._-]*digitorum(?:[\\s._-]*muscle)?[._-][lr]",
+      "extensor[\\s._-]*digiti[\\s._-]*minimi",
+      "extensor[\\s._-]*pollicis[\\s._-]*(longus|brevis)",
       "extensor[\\s._-]*indicis",
       "abductor[\\s._-]*pollicis[\\s._-]*longus",
       "supinator"
     ],
-    "latissimus_dorsi": ["latissimus[\\s._-]*dorsi"],
-    "trapezius_upper": ["trapezius[\\s._-]*(upper|descending|superior)", "levator[\\s._-]*scapulae"],
+    "latissimus_dorsi": [
+      "latissimus[\\s._-]*dorsi"
+    ],
+    "trapezius_upper": [
+      "(descending|upper|superior)[\\s._-]*part[\\s._-]*of[\\s._-]*trapezius",
+      "trapezius[\\s._-]*(upper|descending|superior)",
+      "levator[\\s._-]*scapulae"
+    ],
     "trapezius_mid_lower": [
+      "(transverse|ascending|middle|lower|inferior)[\\s._-]*part[\\s._-]*of[\\s._-]*trapezius",
       "trapezius[\\s._-]*(middle|transverse|lower|ascending|inferior)",
-      "trapezius(?:[._-][lr])?(?:\\.\\d+)?$",
       "rhomboid[\\s._-]*(major|minor)"
     ],
-    "teres_major": ["teres[\\s._-]*major"],
+    "teres_major": [
+      "teres[\\s._-]*major"
+    ],
     "erector_spinae": [
       "erector[\\s._-]*spinae",
       "iliocostalis",
-      "longissimus",
-      "spinalis",
+      "longissimus[\\s._-]*(thoracis|colli|cervicis)",
+      "spinalis[\\s._-]*(thoracis|colli|cervicis)",
       "multifidus",
       "quadratus[\\s._-]*lumborum"
     ],
-    "rectus_abdominis": ["rectus[\\s._-]*abdominis", "pyramidalis"],
-    "obliques": ["(external|internal)[\\s._-]*oblique", "obliquus[\\s._-]*(externus|internus)"],
-    "transversus_abdominis": ["transversus[\\s._-]*abdominis", "transverse[\\s._-]*abdominis"],
-    "gluteus_maximus": ["gluteus[\\s._-]*maximus"],
-    "gluteus_medius": ["gluteus[\\s._-]*medius", "gluteus[\\s._-]*minimus", "tensor[\\s._-]*fasciae[\\s._-]*latae"],
+    "rectus_abdominis": [
+      "rectus[\\s._-]*abdominis",
+      "pyramidalis"
+    ],
+    "obliques": [
+      "(external|internal)[\\s._-]*abdominal[\\s._-]*oblique",
+      "(external|internal)[\\s._-]*oblique",
+      "obliquus[\\s._-]*(externus|internus)"
+    ],
+    "transversus_abdominis": [
+      "transversus[\\s._-]*abdominis",
+      "transverse[\\s._-]*abdominis"
+    ],
+    "gluteus_maximus": [
+      "gluteus[\\s._-]*maximus"
+    ],
+    "gluteus_medius": [
+      "gluteus[\\s._-]*medius",
+      "gluteus[\\s._-]*minimus",
+      "tensor[\\s._-]*fasciae[\\s._-]*latae"
+    ],
     "quadriceps": [
       "rectus[\\s._-]*femoris",
       "vastus[\\s._-]*(lateralis|medialis|intermedius)",
       "quadriceps",
       "sartorius"
     ],
-    "hamstrings": ["biceps[\\s._-]*femoris", "semitendinosus", "semimembranosus", "hamstring"],
+    "hamstrings": [
+      "biceps[\\s._-]*femoris",
+      "semitendinosus",
+      "semimembranosus",
+      "hamstring"
+    ],
     "adductors": [
       "adductor[\\s._-]*(magnus|longus|brevis|minimus)",
       "pectineus",
       "gracilis"
     ],
-    "calves": ["gastrocnemius", "soleus", "plantaris"]
+    "calves": [
+      "gastrocnemius",
+      "soleus",
+      "plantaris"
+    ]
   }
 }

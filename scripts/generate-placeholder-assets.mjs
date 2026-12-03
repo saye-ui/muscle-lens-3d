@@ -1057,14 +1057,17 @@ async function buildAnimationClip(io, exerciseId, evaluator) {
   const prevQuat = new THREE.Quaternion();
 
   for (const boneName of BONE_ORDER) {
-    const posValues = new Float32Array((STEPS + 1) * 3);
     const rotValues = new Float32Array((STEPS + 1) * 4);
+    const includeTranslation = boneName === 'RigRoot' || boneName === 'Hips';
+    const posValues = includeTranslation ? new Float32Array((STEPS + 1) * 3) : null;
 
     for (let i = 0; i <= STEPS; i++) {
       const sample = sampledPoses[i][boneName];
-      posValues[i * 3] = sample.pos[0];
-      posValues[i * 3 + 1] = sample.pos[1];
-      posValues[i * 3 + 2] = sample.pos[2];
+      if (posValues) {
+        posValues[i * 3] = sample.pos[0];
+        posValues[i * 3 + 1] = sample.pos[1];
+        posValues[i * 3 + 2] = sample.pos[2];
+      }
 
       euler.set(sample.rot[0], sample.rot[1], sample.rot[2], 'XYZ');
       quat.setFromEuler(euler);
@@ -1079,25 +1082,27 @@ async function buildAnimationClip(io, exerciseId, evaluator) {
       rotValues[i * 4 + 3] = quat.w;
     }
 
-    const posAccessor = doc
-      .createAccessor(`${boneName}_pos_vals`)
-      .setType('VEC3')
-      .setArray(posValues)
-      .setBuffer(buffer);
+    if (posValues) {
+      const posAccessor = doc
+        .createAccessor(`${boneName}_pos_vals`)
+        .setType('VEC3')
+        .setArray(posValues)
+        .setBuffer(buffer);
 
-    const posSampler = doc
-      .createAnimationSampler(`${boneName}_pos_sampler`)
-      .setInput(timeAccessor)
-      .setOutput(posAccessor)
-      .setInterpolation('LINEAR');
+      const posSampler = doc
+        .createAnimationSampler(`${boneName}_pos_sampler`)
+        .setInput(timeAccessor)
+        .setOutput(posAccessor)
+        .setInterpolation('LINEAR');
 
-    const posChannel = doc
-      .createAnimationChannel(`${boneName}_pos_channel`)
-      .setTargetNode(nodes[boneName])
-      .setTargetPath('translation')
-      .setSampler(posSampler);
+      const posChannel = doc
+        .createAnimationChannel(`${boneName}_pos_channel`)
+        .setTargetNode(nodes[boneName])
+        .setTargetPath('translation')
+        .setSampler(posSampler);
 
-    animation.addSampler(posSampler).addChannel(posChannel);
+      animation.addSampler(posSampler).addChannel(posChannel);
+    }
 
     const rotAccessor = doc
       .createAccessor(`${boneName}_rot_vals`)
