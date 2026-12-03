@@ -212,6 +212,24 @@ def assign_rigid_weight(mesh_obj, bone_name):
         vg.add(all_indices, 1.0, "REPLACE")
 
 
+def bone_end_center(objs, end="top", band=0.035):
+    pts = []
+    for obj in objs:
+        for v in obj.data.vertices:
+            pts.append(obj.matrix_world @ v.co)
+    if not pts:
+        return None
+    zs = [p.z for p in pts]
+    z_min, z_max = min(zs), max(zs)
+    if end == "top":
+        sel = [p for p in pts if p.z >= z_max - band]
+    else:
+        sel = [p for p in pts if p.z <= z_min + band]
+    if not sel:
+        sel = pts
+    return sum(sel, Vector()) / float(len(sel))
+
+
 def assign_muscle_weights(mesh_obj, muscle_id, side, joints):
     arm = "LeftArm" if side == "l" else "RightArm"
     fore = "LeftForeArm" if side == "l" else "RightForeArm"
@@ -230,97 +248,89 @@ def assign_muscle_weights(mesh_obj, muscle_id, side, joints):
 
     vgroups = {}
 
-    def add_w(bone_name, idx, weight):
-        if weight <= 1e-4:
-            return
-        vg = vgroups.get(bone_name)
-        if vg is None:
-            vg = mesh_obj.vertex_groups.new(name=bone_name)
-            vgroups[bone_name] = vg
-        vg.add([idx], weight, "REPLACE")
+    def set_weights(idx, pairs):
+        filtered = [(b, w) for b, w in pairs if w > 1e-4]
+        if not filtered:
+            filtered = [("Spine", 1.0)]
+        total = sum(w for _, w in filtered)
+        for b, w in filtered:
+            vg = vgroups.get(b)
+            if vg is None:
+                vg = mesh_obj.vertex_groups.new(name=b)
+                vgroups[b] = vg
+            vg.add([idx], w / total, "REPLACE")
 
     for v in mesh_obj.data.vertices:
         p = v.co
         idx = v.index
 
         if muscle_id in ("pectoralis_major", "latissimus_dorsi", "teres_major"):
-            # Medial torso origin -> Spine, lateral humeral insertion -> Arm
-            lat_t = smoothstep(abs(sh.x) * 0.68, abs(sh.x) * 1.02, p.x * s)
+            # Medial torso origin -> Spine (1.0), lateral humeral insertion -> Arm (1.0)
+            lat_t = smoothstep(abs(sh.x) * 0.60, abs(sh.x) * 0.98, p.x * s)
             if muscle_id == "latissimus_dorsi":
-                hip_t = 1.0 - smoothstep(sp.z - 0.04, sp.z + 0.14, p.z)
-                w_arm = lat_t * 0.85
-                w_hips = hip_t * (1.0 - w_arm) * 0.65
+                hip_t = 1.0 - smoothstep(sp.z - 0.04, sp.z + 0.16, p.z)
+                w_arm = lat_t
+                w_hips = hip_t * (1.0 - w_arm) * 0.85
                 w_spine = max(0.0, 1.0 - w_arm - w_hips)
-                add_w("Spine", idx, w_spine)
-                add_w("Hips", idx, w_hips)
-                add_w(arm, idx, w_arm)
+                set_weights(idx, [("Spine", w_spine), ("Hips", w_hips), (arm, w_arm)])
             else:
-                add_w("Spine", idx, 1.0 - lat_t * 0.9)
-                add_w(arm, idx, lat_t * 0.9)
+                set_weights(idx, [("Spine", 1.0 - lat_t), (arm, lat_t)])
 
         elif muscle_id in ("deltoid_anterior", "deltoid_lateral", "deltoid_posterior"):
-            # Proximal clavicular/scapular cap blends Spine -> Arm
-            arm_t = smoothstep(sh.z + 0.04, sh.z - 0.04, p.z) * 0.75 + 0.25
-            add_w(arm, idx, arm_t)
-            add_w("Spine", idx, 1.0 - arm_t)
+            # Proximal clavicular/acromial rim blends smoothly to Spine; humeral deltoid cap reaches 1.0 Arm
+            arm_t = smoothstep(sh.z + 0.045, sh.z - 0.030, p.z)
+            w_arm = 0.15 + 0.85 * arm_t
+            set_weights(idx, [(arm, w_arm), ("Spine", 1.0 - w_arm)])
 
         elif muscle_id == "rotator_cuff":
-            # Mostly scapular (Spine) with gentle lateral humeral head blend
-            arm_t = smoothstep(abs(sh.x) * 0.78, abs(sh.x) * 1.05, p.x * s) * 0.45
-            add_w("Spine", idx, 1.0 - arm_t)
-            add_w(arm, idx, arm_t)
+            # Scapular origin -> Spine, lateral humeral head insertion -> Arm
+            arm_t = smoothstep(abs(sh.x) * 0.72, abs(sh.x) * 1.02, p.x * s) * 0.85
+            set_weights(idx, [("Spine", 1.0 - arm_t), (arm, arm_t)])
 
         elif muscle_id in ("biceps_brachii", "brachialis", "triceps_brachii"):
-            # Upper arm belly -> Arm, distal tendon near elbow -> ForeArm
-            fore_t = smoothstep(el.z + 0.045, el.z - 0.035, p.z) * 0.85
-            add_w(arm, idx, 1.0 - fore_t)
-            add_w(fore, idx, fore_t)
+            # Proximal shoulder origin gently blends to Spine; mid-humerus is Arm; below elbow reaches 1.0 ForeArm
+            fore_t = smoothstep(el.z + 0.032, el.z - 0.028, p.z)
+            spine_t = smoothstep(sh.z - 0.030, sh.z + 0.035, p.z) * 0.80
+            w_arm = max(0.0, 1.0 - fore_t - spine_t)
+            set_weights(idx, [(arm, w_arm), (fore, fore_t), ("Spine", spine_t)])
 
         elif muscle_id in ("forearm_flexors", "forearm_extensors"):
-            # Forearm -> ForeArm, proximal epicondyle origin -> small Arm blend
-            arm_t = smoothstep(el.z - 0.02, el.z + 0.055, p.z) * 0.35
-            add_w(fore, idx, 1.0 - arm_t)
-            add_w(arm, idx, arm_t)
+            # CRITICAL: proximal origins above elbow (e.g. brachioradialis on humerus) MUST reach 1.0 Arm
+            # so they stay glued to the upper arm instead of protruding behind the elbow on flexion!
+            arm_t = smoothstep(el.z - 0.032, el.z + 0.032, p.z)
+            set_weights(idx, [(fore, 1.0 - arm_t), (arm, arm_t)])
 
         elif muscle_id == "trapezius_upper":
-            # Cervical neck top blends Neck <-> Spine
-            nk_t = smoothstep(nk.z - 0.03, nk.z + 0.07, p.z) * 0.55
-            add_w("Spine", idx, 1.0 - nk_t)
-            add_w("Neck", idx, nk_t)
+            nk_t = smoothstep(nk.z - 0.035, nk.z + 0.065, p.z) * 0.75
+            set_weights(idx, [("Spine", 1.0 - nk_t), ("Neck", nk_t)])
 
         elif muscle_id in ("trapezius_mid_lower", "serratus_anterior"):
-            add_w("Spine", idx, 1.0)
+            set_weights(idx, [("Spine", 1.0)])
 
         elif muscle_id in ("rectus_abdominis", "obliques", "transversus_abdominis", "erector_spinae"):
-            # Lower attachment anchors on pelvis (Hips), upper body follows Spine
-            sp_t = smoothstep(sp.z - 0.05, sp.z + 0.12, p.z)
-            add_w("Spine", idx, sp_t)
-            add_w("Hips", idx, 1.0 - sp_t)
+            sp_t = smoothstep(sp.z - 0.055, sp.z + 0.125, p.z)
+            set_weights(idx, [("Spine", sp_t), ("Hips", 1.0 - sp_t)])
 
         elif muscle_id in ("gluteus_maximus", "gluteus_medius"):
-            # Iliac origin -> Hips, femoral insertion -> UpLeg
-            leg_t = smoothstep(hp.z + 0.04, hp.z - 0.09, p.z) * 0.72
-            add_w("Hips", idx, 1.0 - leg_t)
-            add_w(up_leg, idx, leg_t)
+            leg_t = smoothstep(hp.z + 0.035, hp.z - 0.085, p.z) * 0.92
+            set_weights(idx, [("Hips", 1.0 - leg_t), (up_leg, leg_t)])
 
         elif muscle_id in ("quadriceps", "hamstrings", "adductors"):
-            # Thigh -> UpLeg with gentle pelvic origin & knee tendon blends
-            hip_t = smoothstep(hp.z - 0.04, hp.z + 0.045, p.z) * 0.30
-            knee_t = smoothstep(kn.z + 0.045, kn.z - 0.035, p.z) * 0.45
-            w_upleg = max(0.1, 1.0 - hip_t - knee_t)
-            total = w_upleg + hip_t + knee_t
-            add_w(up_leg, idx, w_upleg / total)
-            add_w("Hips", idx, hip_t / total)
-            add_w(leg, idx, knee_t / total)
+            # Crosses hip proximally (Hips) and knee distally (Leg) with full smoothstep anchoring
+            hip_t = smoothstep(hp.z - 0.035, hp.z + 0.045, p.z) * 0.95
+            knee_t = smoothstep(kn.z + 0.035, kn.z - 0.030, p.z)
+            w_upleg = max(0.0, 1.0 - hip_t - knee_t)
+            set_weights(idx, [(up_leg, w_upleg), ("Hips", hip_t), (leg, knee_t)])
 
         elif muscle_id == "calves":
-            # Shin -> Leg with distal Achilles blend into Foot
-            foot_t = smoothstep(an.z + 0.05, an.z - 0.02, p.z) * 0.55
-            add_w(leg, idx, 1.0 - foot_t)
-            add_w(foot, idx, foot_t)
+            # Gastrocnemius heads originate above knee on femur (UpLeg); Achilles inserts below ankle on calcaneus (Foot)
+            upleg_t = smoothstep(kn.z - 0.025, kn.z + 0.035, p.z)
+            foot_t = smoothstep(an.z + 0.035, an.z - 0.025, p.z)
+            w_leg = max(0.0, 1.0 - upleg_t - foot_t)
+            set_weights(idx, [(leg, w_leg), (up_leg, upleg_t), (foot, foot_t)])
 
         else:
-            add_w("Spine", idx, 1.0)
+            set_weights(idx, [("Spine", 1.0)])
 
 
 def main():
@@ -378,52 +388,53 @@ def main():
     all_meshes = raw_muscle_objs + real_bones
     transform_mesh_vertices(all_meshes, norm_matrix)
 
-    # 5. Measure exact normalized joint positions from real skeletal landmarks
-    def landmark_center(substr):
-        matches = [o for o in real_bones if substr in o.name.lower()]
-        if not matches:
-            return None
-        mn, mx = world_bbox(matches)
-        return (mn + mx) * 0.5, mn, mx
+    # 5. Measure exact 3D (x, y, z) anatomical joint pivots from real bone ends
+    def bones_matching(substr):
+        return [o for o in real_bones if substr in o.name.lower()]
 
-    femur_l = landmark_center("femur.l")
-    tibia_l = landmark_center("tibia.l")
-    talus_l = landmark_center("talus.l")
-    hum_l = landmark_center("humerus.l")
-    rad_l = landmark_center("radius.l")
-    pelv = landmark_center("hip bone")
-    clav = landmark_center("clavicle")
+    hum_l_objs = bones_matching("humerus.l")
+    rad_l_objs = bones_matching("radius.l") + bones_matching("ulna.l")
+    fem_l_objs = bones_matching("femur.l")
+    tib_l_objs = bones_matching("tibia.l")
+    tal_l_objs = bones_matching("talus.l")
+    pelv_objs = bones_matching("hip bone")
+    clav_objs = bones_matching("clavicle")
 
-    hip_z = femur_l[2].z - 0.03 if femur_l else 0.92
-    hip_x = abs(femur_l[0].x) if femur_l else 0.095
-    knee_z = tibia_l[2].z - 0.015 if tibia_l else 0.47
-    knee_x = abs(tibia_l[0].x) if tibia_l else 0.085
-    ankle_z = talus_l[0].z if talus_l else 0.075
-    ankle_x = abs(talus_l[0].x) if talus_l else 0.080
-    shoulder_z = hum_l[2].z - 0.03 if hum_l else 1.46
-    shoulder_x = abs(hum_l[0].x) - 0.015 if hum_l else 0.195
-    elbow_z = rad_l[2].z - 0.01 if rad_l else 1.15
-    elbow_x = abs(rad_l[0].x) - 0.015 if rad_l else 0.255
-    spine_z = pelv[2].z if pelv else 1.04
-    neck_z = clav[2].z + 0.03 if clav else 1.54
+    sh_pt = bone_end_center(hum_l_objs, "top", 0.04) or Vector((0.195, 0.01, 1.46))
+    el_top = bone_end_center(hum_l_objs, "bottom", 0.035)
+    el_bot = bone_end_center(rad_l_objs, "top", 0.035)
+    el_pt = (el_top + el_bot) * 0.5 if (el_top and el_bot) else (el_top or Vector((0.255, 0.01, 1.15)))
+
+    hp_pt = bone_end_center(fem_l_objs, "top", 0.045) or Vector((0.095, 0.0, 0.91))
+    kn_top = bone_end_center(fem_l_objs, "bottom", 0.035)
+    kn_bot = bone_end_center(tib_l_objs, "top", 0.035)
+    kn_pt = (kn_top + kn_bot) * 0.5 if (kn_top and kn_bot) else (kn_top or Vector((0.085, 0.01, 0.47)))
+
+    an_pt = bone_end_center(tal_l_objs, "top", 0.04) or Vector((0.080, 0.02, 0.075))
+    _, pelv_max = world_bbox(pelv_objs) if pelv_objs else (Vector(), Vector((0, 0, 1.04)))
+    _, clav_max = world_bbox(clav_objs) if clav_objs else (Vector(), Vector((0, 0, 1.51)))
+
+    spine_z = pelv_max.z
+    neck_z = clav_max.z + 0.03
+    hip_z, knee_z, ankle_z, elbow_z = hp_pt.z, kn_pt.z, an_pt.z, el_pt.z
 
     joints = {
         "RigRoot": Vector((0.0, 0.0, 0.0)),
         "Hips": Vector((0.0, 0.0, 0.96)),
         "Spine": Vector((0.0, 0.0, spine_z)),
         "Neck": Vector((0.0, 0.0, neck_z)),
-        "LeftArm": Vector((shoulder_x, 0.01, shoulder_z)),
-        "LeftForeArm": Vector((elbow_x, 0.01, elbow_z)),
-        "RightArm": Vector((-shoulder_x, 0.01, shoulder_z)),
-        "RightForeArm": Vector((-elbow_x, 0.01, elbow_z)),
-        "LeftUpLeg": Vector((hip_x, 0.0, hip_z)),
-        "LeftLeg": Vector((knee_x, 0.0, knee_z)),
-        "LeftFoot": Vector((ankle_x, 0.02, ankle_z)),
-        "RightUpLeg": Vector((-hip_x, 0.0, hip_z)),
-        "RightLeg": Vector((-knee_x, 0.0, knee_z)),
-        "RightFoot": Vector((-ankle_x, 0.02, ankle_z)),
+        "LeftArm": Vector((abs(sh_pt.x), sh_pt.y, sh_pt.z)),
+        "LeftForeArm": Vector((abs(el_pt.x), el_pt.y, el_pt.z)),
+        "RightArm": Vector((-abs(sh_pt.x), sh_pt.y, sh_pt.z)),
+        "RightForeArm": Vector((-abs(el_pt.x), el_pt.y, el_pt.z)),
+        "LeftUpLeg": Vector((abs(hp_pt.x), hp_pt.y, hp_pt.z)),
+        "LeftLeg": Vector((abs(kn_pt.x), kn_pt.y, kn_pt.z)),
+        "LeftFoot": Vector((abs(an_pt.x), an_pt.y, an_pt.z)),
+        "RightUpLeg": Vector((-abs(hp_pt.x), hp_pt.y, hp_pt.z)),
+        "RightLeg": Vector((-abs(kn_pt.x), kn_pt.y, kn_pt.z)),
+        "RightFoot": Vector((-abs(an_pt.x), an_pt.y, an_pt.z)),
     }
-    print("[Z-Anatomy] Measured anatomical joints:")
+    print("[Z-Anatomy] Measured exact 3D anatomical joints:")
     for k, v in joints.items():
         print(f"  {k}: ({v.x:.3f}, {v.y:.3f}, {v.z:.3f})")
 
