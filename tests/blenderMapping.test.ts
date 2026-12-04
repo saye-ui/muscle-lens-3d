@@ -52,4 +52,24 @@ describe('Blender Z-Anatomy Muscle Mapping Contract', () => {
       expect(matched?.[0], `Failed to map "${rawName}"`).toBe(expectedId);
     }
   });
+
+  it('excludes anatomically distinct muscles from unrelated canonical groups (v2.2 purification)', () => {
+    const excluded = [
+      'Sartorius.l',
+      'Tensor fasciae latae.r',
+      'Levator scapulae.l',
+      'Anconeus.r',
+      'Plantaris.l',
+      'Iliocostalis cervicis.l',
+      'Longissimus cervicis.r',
+      'Spinalis cervicis.l',
+    ];
+
+    for (const rawName of excluded) {
+      const matched = Object.entries(cfg.muscles).find(([, patterns]) =>
+        patterns.some((pat) => new RegExp(pat, 'i').test(rawName)),
+      );
+      expect(matched?.[0], `"${rawName}" should not map into any canonical muscle`).toBeUndefined();
+    }
+  });
 });

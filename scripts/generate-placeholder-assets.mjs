@@ -839,26 +839,70 @@ function defaultPose() {
   return pose;
 }
 
+// Exact Z-Anatomy lower-limb rest offsets for FK ground-contact solving
+const Z_LEG_OFFSETS = {
+  LeftUpLeg: new THREE.Vector3(0.106, -0.049, 0.006),
+  LeftLeg: new THREE.Vector3(-0.023, -0.456, -0.027),
+  LeftFoot: new THREE.Vector3(-0.005, -0.395, 0.0),
+};
+
+function solveStandingGroundY(p) {
+  const mRoot = new THREE.Matrix4().compose(
+    new THREE.Vector3(...p.RigRoot.pos),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(...p.RigRoot.rot, 'XYZ')),
+    new THREE.Vector3(1, 1, 1),
+  );
+  const mHips = new THREE.Matrix4().compose(
+    new THREE.Vector3(...p.Hips.pos),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(...p.Hips.rot, 'XYZ')),
+    new THREE.Vector3(1, 1, 1),
+  );
+  const mUp = new THREE.Matrix4().compose(
+    Z_LEG_OFFSETS.LeftUpLeg,
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(...p.LeftUpLeg.rot, 'XYZ')),
+    new THREE.Vector3(1, 1, 1),
+  );
+  const mLeg = new THREE.Matrix4().compose(
+    Z_LEG_OFFSETS.LeftLeg,
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(...p.LeftLeg.rot, 'XYZ')),
+    new THREE.Vector3(1, 1, 1),
+  );
+  const mFoot = new THREE.Matrix4().compose(
+    Z_LEG_OFFSETS.LeftFoot,
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(...p.LeftFoot.rot, 'XYZ')),
+    new THREE.Vector3(1, 1, 1),
+  );
+  const worldFoot = mRoot.multiply(mHips).multiply(mUp).multiply(mLeg).multiply(mFoot);
+  const heel = new THREE.Vector3(0, -0.06, -0.03).applyMatrix4(worldFoot);
+  const ball = new THREE.Vector3(0, -0.06, 0.11).applyMatrix4(worldFoot);
+  const lowestY = Math.min(heel.y, ball.y);
+  p.Hips.pos[1] -= lowestY;
+}
+
 const EXERCISE_POSE_EVALUATORS = {
   barbell_back_squat(phase) {
     const p = defaultPose();
     const t = repDepth(phase);
-    const hipDrop = t * 0.38;
-    p.Hips.pos = [0, 0.96 - hipDrop, -t * 0.15];
-    p.Spine.rot = [t * 0.42, 0, 0];
+    // True hip flexion with braced neutral spine (minimal lumbar flexion)
+    p.Hips.pos = [0, 0.96, -t * 0.14];
+    p.Hips.rot = [t * 0.38, 0, 0];
+    p.Spine.rot = [t * 0.06, 0, 0];
     p.Neck.rot = [-t * 0.30, 0, 0];
 
-    p.LeftUpLeg.rot = [-t * 1.42, 0, 0.12];
-    p.RightUpLeg.rot = [-t * 1.42, 0, -0.12];
-    p.LeftLeg.rot = [t * 1.52, 0, 0];
-    p.RightLeg.rot = [t * 1.52, 0, 0];
-    p.LeftFoot.rot = [-t * 0.12, 0, 0];
-    p.RightFoot.rot = [-t * 0.12, 0, 0];
+    p.LeftUpLeg.rot = [-t * 1.48, 0, 0.10];
+    p.RightUpLeg.rot = [-t * 1.48, 0, -0.10];
+    p.LeftLeg.rot = [t * 1.38, 0, 0];
+    p.RightLeg.rot = [t * 1.38, 0, 0];
+    p.LeftFoot.rot = [-t * 0.28, 0, 0];
+    p.RightFoot.rot = [-t * 0.28, 0, 0];
 
-    p.LeftArm.rot = [0.35, 0, 1.25];
-    p.RightArm.rot = [0.35, 0, -1.25];
-    p.LeftForeArm.rot = [0, 0, 1.55];
-    p.RightForeArm.rot = [0, 0, -1.55];
+    // Proper back-squat rack grip: shoulder abducted + externally rotated, elbow flexed on X axis (NOT Z!)
+    p.LeftArm.rot = [0.22, -0.45, 0.92];
+    p.RightArm.rot = [0.22, 0.45, -0.92];
+    p.LeftForeArm.rot = [-1.72, 0, 0];
+    p.RightForeArm.rot = [-1.72, 0, 0];
+
+    solveStandingGroundY(p);
     return p;
   },
 
@@ -866,19 +910,20 @@ const EXERCISE_POSE_EVALUATORS = {
     const p = defaultPose();
     const t = repDepth(phase);
     p.RigRoot.rot = [-Math.PI / 2, 0, 0];
-    p.RigRoot.pos = [0, 0.54, 0.18];
+    p.RigRoot.pos = [0, 0.52, 0.18];
     p.Hips.pos = [0, 0, 0];
 
-    p.LeftUpLeg.rot = [-0.35, 0, 0.14];
-    p.RightUpLeg.rot = [-0.35, 0, -0.14];
-    p.LeftLeg.rot = [1.65, 0, 0];
-    p.RightLeg.rot = [1.65, 0, 0];
+    // Athletic feet-planted knee bend (75 deg, avoids posterior knee collapse)
+    p.LeftUpLeg.rot = [-0.28, 0, 0.10];
+    p.RightUpLeg.rot = [-0.28, 0, -0.10];
+    p.LeftLeg.rot = [1.28, 0, 0];
+    p.RightLeg.rot = [1.28, 0, 0];
 
-    const shoulderPitch = 1.55 - t * 0.72;
-    p.LeftArm.rot = [-shoulderPitch, 0, 0.35 + t * 0.75];
-    p.RightArm.rot = [-shoulderPitch, 0, -(0.35 + t * 0.75)];
-    p.LeftForeArm.rot = [-t * 1.45, 0, 0];
-    p.RightForeArm.rot = [-t * 1.45, 0, 0];
+    // Horizontal push with 45-55 deg tucked elbows (avoids 90 deg posterior-delt shear)
+    p.LeftArm.rot = [-1.42 + t * 0.62, 0, 0.24 + t * 0.66];
+    p.RightArm.rot = [-1.42 + t * 0.62, 0, -(0.24 + t * 0.66)];
+    p.LeftForeArm.rot = [-0.14 - t * 1.28, 0, 0];
+    p.RightForeArm.rot = [-0.14 - t * 1.28, 0, 0];
     return p;
   },
 
@@ -886,121 +931,146 @@ const EXERCISE_POSE_EVALUATORS = {
     const p = defaultPose();
     const t = repDepth(phase);
     const hinge = 1 - t;
-    p.Hips.pos = [0, 0.96 - hinge * 0.23, -hinge * 0.16];
-    p.Spine.rot = [hinge * 1.02, 0, 0];
-    p.Neck.rot = [-hinge * 0.50, 0, 0];
+    // True hip hinge at Hips with braced neutral Spine (prevents lumbar rounding & core crushing)
+    p.Hips.pos = [0, 0.96, -hinge * 0.16];
+    p.Hips.rot = [hinge * 0.88, 0, 0];
+    p.Spine.rot = [hinge * 0.06, 0, 0];
+    p.Neck.rot = [-hinge * 0.36, 0, 0];
 
-    p.LeftUpLeg.rot = [-hinge * 0.92, 0, 0.08];
-    p.RightUpLeg.rot = [-hinge * 0.92, 0, -0.08];
+    p.LeftUpLeg.rot = [-hinge * 1.48, 0, 0.07];
+    p.RightUpLeg.rot = [-hinge * 1.48, 0, -0.07];
     p.LeftLeg.rot = [hinge * 0.86, 0, 0];
     p.RightLeg.rot = [hinge * 0.86, 0, 0];
+    p.LeftFoot.rot = [-hinge * 0.26, 0, 0];
+    p.RightFoot.rot = [-hinge * 0.26, 0, 0];
 
-    p.LeftArm.rot = [-hinge * 0.95, 0, 0.06];
-    p.RightArm.rot = [-hinge * 0.95, 0, -0.06];
+    // Arms hang straight vertically toward floor
+    p.LeftArm.rot = [-hinge * 0.94, 0, 0.05];
+    p.RightArm.rot = [-hinge * 0.94, 0, -0.05];
+
+    solveStandingGroundY(p);
     return p;
   },
 
   lat_pulldown(phase) {
     const p = defaultPose();
     const t = repDepth(phase);
-    p.Spine.rot = [-0.08 - t * 0.08, 0, 0];
-    p.LeftArm.rot = [-0.1, 0, 2.75 - t * 1.95];
-    p.RightArm.rot = [-0.1, 0, -(2.75 - t * 1.95)];
-    p.LeftForeArm.rot = [-0.15 - t * 1.55, 0, 0];
-    p.RightForeArm.rot = [-0.15 - t * 1.55, 0, 0];
+    // Slight thoracic extension chest-up; scapular-plane wide V-grip capped at physiological ~126 deg GH elevation
+    p.Spine.rot = [-0.10 - t * 0.08, 0, 0];
+    p.LeftArm.rot = [-0.42 + t * 0.32, 0, 2.20 - t * 1.52];
+    p.RightArm.rot = [-0.42 + t * 0.32, 0, -(2.20 - t * 1.52)];
+    p.LeftForeArm.rot = [-0.14 - t * 1.44, 0, 0];
+    p.RightForeArm.rot = [-0.14 - t * 1.44, 0, 0];
     return p;
   },
 
   bent_over_row(phase) {
     const p = defaultPose();
     const t = repDepth(phase);
-    p.Hips.pos = [0, 0.88, -0.08];
-    p.Spine.rot = [0.88, 0, 0];
-    p.Neck.rot = [-0.45, 0, 0];
+    // True hip hinge at Hips with rigid neutral Spine
+    p.Hips.pos = [0, 0.96, -0.10];
+    p.Hips.rot = [0.82, 0, 0];
+    p.Spine.rot = [0.05, 0, 0];
+    p.Neck.rot = [-0.36, 0, 0];
 
-    p.LeftUpLeg.rot = [-0.45, 0, 0.08];
-    p.RightUpLeg.rot = [-0.45, 0, -0.08];
-    p.LeftLeg.rot = [0.48, 0, 0];
-    p.RightLeg.rot = [0.48, 0, 0];
+    p.LeftUpLeg.rot = [-1.08, 0, 0.07];
+    p.RightUpLeg.rot = [-1.08, 0, -0.07];
+    p.LeftLeg.rot = [0.42, 0, 0];
+    p.RightLeg.rot = [0.42, 0, 0];
+    p.LeftFoot.rot = [-0.16, 0, 0];
+    p.RightFoot.rot = [-0.16, 0, 0];
 
-    p.LeftArm.rot = [-0.82 + t * 1.15, 0, 0.12];
-    p.RightArm.rot = [-0.82 + t * 1.15, 0, -0.12];
-    p.LeftForeArm.rot = [-t * 1.55, 0, 0];
-    p.RightForeArm.rot = [-t * 1.55, 0, 0];
+    p.LeftArm.rot = [-0.84 + t * 1.08, 0, 0.12 + t * 0.08];
+    p.RightArm.rot = [-0.84 + t * 1.08, 0, -(0.12 + t * 0.08)];
+    p.LeftForeArm.rot = [-0.10 - t * 1.42, 0, 0];
+    p.RightForeArm.rot = [-0.10 - t * 1.42, 0, 0];
+
+    solveStandingGroundY(p);
     return p;
   },
 
   overhead_press(phase) {
     const p = defaultPose();
     const t = repDepth(phase);
-    p.LeftArm.rot = [-0.2, 0, 1.25 + t * 1.55];
-    p.RightArm.rot = [-0.2, 0, -(1.25 + t * 1.55)];
-    p.LeftForeArm.rot = [-1.65 * (1 - t), 0, 0];
-    p.RightForeArm.rot = [-1.65 * (1 - t), 0, 0];
+    // Scapular-plane press from rack (~62 deg) to physiological overhead lockout (~130 deg)
+    p.Spine.rot = [-0.04, 0, 0];
+    p.LeftArm.rot = [-0.36 - t * 0.12, 0, 1.08 + t * 1.18];
+    p.RightArm.rot = [-0.36 - t * 0.12, 0, -(1.08 + t * 1.18)];
+    p.LeftForeArm.rot = [-1.58 * (1 - t) - 0.08, 0, 0];
+    p.RightForeArm.rot = [-1.58 * (1 - t) - 0.08, 0, 0];
     return p;
   },
 
   dumbbell_bicep_curl(phase) {
     const p = defaultPose();
     const t = repDepth(phase);
-    p.LeftArm.rot = [0.05, 0, 0.14];
-    p.RightArm.rot = [0.05, 0, -0.14];
-    p.LeftForeArm.rot = [-0.15 - t * 2.05, 0, 0];
-    p.RightForeArm.rot = [-0.15 - t * 2.05, 0, 0];
+    p.LeftArm.rot = [0.04, 0, 0.14];
+    p.RightArm.rot = [0.04, 0, -0.14];
+    p.LeftForeArm.rot = [-0.14 - t * 1.88, 0, 0];
+    p.RightForeArm.rot = [-0.14 - t * 1.88, 0, 0];
     return p;
   },
 
   forearm_plank(phase) {
     const p = defaultPose();
-    const breathe = Math.sin(phase * Math.PI * 2) * 0.012;
-    p.RigRoot.rot = [Math.PI / 2 - 0.16, 0, 0];
-    p.RigRoot.pos = [0, 0.34 + breathe, -0.05];
+    const breathe = Math.sin(phase * Math.PI * 2) * 0.008;
+    // Prone straight line grounded cleanly on forearms and toes (Y_min ≈ 0.00m)
+    p.RigRoot.rot = [Math.PI / 2 - 0.15, 0, 0];
+    p.RigRoot.pos = [0, 0.256 + breathe, -0.05];
     p.Hips.pos = [0, 0, 0];
     p.Spine.rot = [0.02, 0, 0];
 
-    p.LeftArm.rot = [-1.45, 0, 0.12];
-    p.RightArm.rot = [-1.45, 0, -0.12];
+    p.LeftArm.rot = [-1.42, 0, 0.12];
+    p.RightArm.rot = [-1.42, 0, -0.12];
     p.LeftForeArm.rot = [-1.45, 0, 0];
     p.RightForeArm.rot = [-1.45, 0, 0];
-    p.LeftFoot.rot = [1.2, 0, 0];
-    p.RightFoot.rot = [1.2, 0, 0];
+    p.LeftFoot.rot = [1.05, 0, 0];
+    p.RightFoot.rot = [1.05, 0, 0];
     return p;
   },
 
   romanian_deadlift(phase) {
     const p = defaultPose();
     const t = repDepth(phase);
-    p.Hips.pos = [0, 0.96 - t * 0.09, -t * 0.22];
-    p.Spine.rot = [t * 1.18, 0, 0];
-    p.Neck.rot = [-t * 0.45, 0, 0];
+    // True hip hinge at Hips (60 deg) with neutral braced Spine (prevents core crushing)
+    p.Hips.pos = [0, 0.96, -t * 0.20];
+    p.Hips.rot = [t * 1.04, 0, 0];
+    p.Spine.rot = [t * 0.05, 0, 0];
+    p.Neck.rot = [-t * 0.38, 0, 0];
 
-    p.LeftUpLeg.rot = [-t * 0.30, 0, 0.06];
-    p.RightUpLeg.rot = [-t * 0.30, 0, -0.06];
-    p.LeftLeg.rot = [t * 0.28, 0, 0];
-    p.RightLeg.rot = [t * 0.28, 0, 0];
+    p.LeftUpLeg.rot = [-t * 1.24, 0, 0.06];
+    p.RightUpLeg.rot = [-t * 1.24, 0, -0.06];
+    p.LeftLeg.rot = [t * 0.26, 0, 0];
+    p.RightLeg.rot = [t * 0.26, 0, 0];
+    p.LeftFoot.rot = [-t * 0.06, 0, 0];
+    p.RightFoot.rot = [-t * 0.06, 0, 0];
 
-    // Arms stay nearly vertical in world space as torso hinges forward
-    p.LeftArm.rot = [-t * 1.12, 0, 0.05];
-    p.RightArm.rot = [-t * 1.12, 0, -0.05];
+    // Arms hang straight vertical in world space
+    p.LeftArm.rot = [-t * 1.08, 0, 0.05];
+    p.RightArm.rot = [-t * 1.08, 0, -0.05];
+
+    solveStandingGroundY(p);
     return p;
   },
 
   parallel_bar_dip(phase) {
     const p = defaultPose();
     const t = repDepth(phase);
-    p.Hips.pos = [0, 1.24 - t * 0.24, 0];
-    p.Spine.rot = [0.22 + t * 0.14, 0, 0];
-    p.Neck.rot = [-0.15, 0, 0];
+    // Elevated suspended torso with slight chest-forward lean and physiological <= 47 deg shoulder extension
+    p.Hips.pos = [0, 1.22 - t * 0.22, 0];
+    p.Hips.rot = [0.22 + t * 0.10, 0, 0];
+    p.Spine.rot = [0.04, 0, 0];
+    p.Neck.rot = [-0.14, 0, 0];
 
-    p.LeftUpLeg.rot = [-0.15, 0, 0.06];
-    p.RightUpLeg.rot = [-0.15, 0, -0.06];
-    p.LeftLeg.rot = [1.35, 0, 0];
-    p.RightLeg.rot = [1.35, 0, 0];
+    p.LeftUpLeg.rot = [-0.24, 0, 0.06];
+    p.RightUpLeg.rot = [-0.24, 0, -0.06];
+    p.LeftLeg.rot = [1.22, 0, 0];
+    p.RightLeg.rot = [1.22, 0, 0];
 
-    p.LeftArm.rot = [0.18 + t * 0.92, 0, 0.16 + t * 0.26];
-    p.RightArm.rot = [0.18 + t * 0.92, 0, -(0.16 + t * 0.26)];
-    p.LeftForeArm.rot = [-0.18 - t * 1.55, 0, 0];
-    p.RightForeArm.rot = [-0.18 - t * 1.55, 0, 0];
+    p.LeftArm.rot = [0.14 + t * 0.66, 0, 0.16 + t * 0.22];
+    p.RightArm.rot = [0.14 + t * 0.66, 0, -(0.16 + t * 0.22)];
+    p.LeftForeArm.rot = [-0.16 - t * 1.38, 0, 0];
+    p.RightForeArm.rot = [-0.16 - t * 1.38, 0, 0];
     return p;
   },
 
@@ -1009,21 +1079,21 @@ const EXERCISE_POSE_EVALUATORS = {
     const t = repDepth(phase);
     p.LeftArm.rot = [0.04, 0, 0.15];
     p.RightArm.rot = [0.04, 0, -0.15];
-    // Neutral grip orientation with pure elbow flexion
-    p.LeftForeArm.rot = [-0.12 - t * 2.02, -0.35, 0];
-    p.RightForeArm.rot = [-0.12 - t * 2.02, 0.35, 0];
+    // Neutral grip orientation with pure physiological elbow flexion
+    p.LeftForeArm.rot = [-0.12 - t * 1.88, -0.26, 0];
+    p.RightForeArm.rot = [-0.12 - t * 1.88, 0.26, 0];
     return p;
   },
 
   standing_calf_raise(phase) {
     const p = defaultPose();
     const t = repDepth(phase);
-    p.Hips.pos = [0, 0.96 + t * 0.105, t * 0.02];
-    p.Spine.rot = [-t * 0.03, 0, 0];
-    p.LeftFoot.rot = [t * 0.56, 0, 0];
-    p.RightFoot.rot = [t * 0.56, 0, 0];
+    p.Spine.rot = [-t * 0.02, 0, 0];
+    p.LeftFoot.rot = [t * 0.48, 0, 0];
+    p.RightFoot.rot = [t * 0.48, 0, 0];
     p.LeftArm.rot = [0, 0, 0.12];
     p.RightArm.rot = [0, 0, -0.12];
+    solveStandingGroundY(p);
     return p;
   },
 };
@@ -1141,6 +1211,7 @@ function copyDracoDecoders() {
 }
 
 async function main() {
+  const animationsOnly = process.argv.includes('--animations-only');
   fs.mkdirSync(ANIMATIONS_DIR, { recursive: true });
   copyDracoDecoders();
 
@@ -1151,13 +1222,21 @@ async function main() {
       'draco3d.encoder': await draco3d.createEncoderModule(),
     });
 
-  await buildMainModel(io);
+  if (!animationsOnly) {
+    await buildMainModel(io);
+  } else {
+    console.log('Skipping placeholder main model (--animations-only).');
+  }
 
   for (const [exerciseId, evaluator] of Object.entries(EXERCISE_POSE_EVALUATORS)) {
     await buildAnimationClip(io, exerciseId, evaluator);
   }
 
-  console.log('All Phase 1 placeholder GLB assets generated successfully.');
+  console.log(
+    animationsOnly
+      ? 'All 12 animation GLB tracks regenerated successfully.'
+      : 'All placeholder GLB assets generated successfully.',
+  );
 }
 
 main().catch((err) => {

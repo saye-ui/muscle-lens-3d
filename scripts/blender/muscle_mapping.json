@@ -1,6 +1,6 @@
 {
-  "version": "2.1",
-  "description": "Maps real Z-Anatomy English/Latin anatomical mesh names to MuscleLens 3D 25 canonical muscle IDs.",
+  "version": "2.2",
+  "description": "Maps real Z-Anatomy English/Latin anatomical mesh names to MuscleLens 3D 25 canonical muscle IDs (anatomically purified).",
   "keepCollections": ["Skeletal", "Skeleton", "Bones", "Muscular", "Muscles", "Myology"],
   "dropCollections": [
     "Nervous",
@@ -78,8 +78,7 @@
       "(?:^|[\\s._-])brachialis(?:$|[\\s._-])"
     ],
     "triceps_brachii": [
-      "triceps[\\s._-]*brachii",
-      "anconeus"
+      "triceps[\\s._-]*brachii"
     ],
     "forearm_flexors": [
       "flexor[\\s._-]*carpi",
@@ -103,8 +102,7 @@
     ],
     "trapezius_upper": [
       "(descending|upper|superior)[\\s._-]*part[\\s._-]*of[\\s._-]*trapezius",
-      "trapezius[\\s._-]*(upper|descending|superior)",
-      "levator[\\s._-]*scapulae"
+      "trapezius[\\s._-]*(upper|descending|superior)"
     ],
     "trapezius_mid_lower": [
       "(transverse|ascending|middle|lower|inferior)[\\s._-]*part[\\s._-]*of[\\s._-]*trapezius",
@@ -116,9 +114,9 @@
     ],
     "erector_spinae": [
       "erector[\\s._-]*spinae",
-      "iliocostalis",
-      "longissimus[\\s._-]*(thoracis|colli|cervicis)",
-      "spinalis[\\s._-]*(thoracis|colli|cervicis)",
+      "iliocostalis[\\s._-]*(lumborum|thoracis)",
+      "longissimus[\\s._-]*thoracis",
+      "spinalis[\\s._-]*thoracis",
       "multifidus",
       "quadratus[\\s._-]*lumborum"
     ],
@@ -140,14 +138,12 @@
     ],
     "gluteus_medius": [
       "gluteus[\\s._-]*medius",
-      "gluteus[\\s._-]*minimus",
-      "tensor[\\s._-]*fasciae[\\s._-]*latae"
+      "gluteus[\\s._-]*minimus"
     ],
     "quadriceps": [
       "rectus[\\s._-]*femoris",
       "vastus[\\s._-]*(lateralis|medialis|intermedius)",
-      "quadriceps",
-      "sartorius"
+      "quadriceps"
     ],
     "hamstrings": [
       "biceps[\\s._-]*femoris",
@@ -162,8 +158,7 @@
     ],
     "calves": [
       "gastrocnemius",
-      "soleus",
-      "plantaris"
+      "soleus"
     ]
   }
 }
