@@ -264,28 +264,43 @@ def assign_muscle_weights(mesh_obj, muscle_id, side, joints):
         p = v.co
         idx = v.index
 
-        if muscle_id in ("pectoralis_major", "latissimus_dorsi", "teres_major"):
-            # Medial torso origin -> Spine (1.0), lateral humeral insertion -> Arm (1.0)
-            lat_t = smoothstep(abs(sh.x) * 0.60, abs(sh.x) * 0.98, p.x * s)
-            if muscle_id == "latissimus_dorsi":
-                hip_t = 1.0 - smoothstep(sp.z - 0.04, sp.z + 0.16, p.z)
-                w_arm = lat_t
-                w_hips = hip_t * (1.0 - w_arm) * 0.85
-                w_spine = max(0.0, 1.0 - w_arm - w_hips)
-                set_weights(idx, [("Spine", w_spine), ("Hips", w_hips), (arm, w_arm)])
-            else:
-                set_weights(idx, [("Spine", 1.0 - lat_t), (arm, lat_t)])
+        if muscle_id == "latissimus_dorsi":
+            # Entire broad thoracic/lumbar/flank sheet MUST hug Spine/Hips tightly.
+            # ONLY the narrow upper-axillary humeral insertion tip (near sh.x AND sh.z) blends gently into Arm.
+            lat_x = smoothstep(abs(sh.x) * 0.84, abs(sh.x) * 1.06, p.x * s)
+            axilla_z = smoothstep(sh.z - 0.115, sh.z - 0.040, p.z)
+            w_arm = lat_x * axilla_z * 0.55
+            hip_t = 1.0 - smoothstep(sp.z - 0.04, sp.z + 0.15, p.z)
+            w_hips = hip_t * (1.0 - w_arm) * 0.85
+            w_spine = max(0.0, 1.0 - w_arm - w_hips)
+            set_weights(idx, [("Spine", w_spine), ("Hips", w_hips), (arm, w_arm)])
+
+        elif muscle_id == "teres_major":
+            # Scapular belly stays flush on Spine; only distal humeral insertion tip blends gently into Arm
+            lat_x = smoothstep(abs(sh.x) * 0.88, abs(sh.x) * 1.06, p.x * s)
+            axilla_z = smoothstep(sh.z - 0.105, sh.z - 0.045, p.z)
+            w_arm = lat_x * axilla_z * 0.50
+            set_weights(idx, [("Spine", 1.0 - w_arm), (arm, w_arm)])
+
+        elif muscle_id == "pectoralis_major":
+            # Sternal/clavicular chest wall stays flush on Spine; only lateral humeral tendon blends into Arm
+            lat_x = smoothstep(abs(sh.x) * 0.84, abs(sh.x) * 1.12, p.x * s)
+            axilla_z = smoothstep(sh.z - 0.135, sh.z - 0.040, p.z)
+            w_arm = lat_x * axilla_z * 0.65
+            set_weights(idx, [("Spine", 1.0 - w_arm), (arm, w_arm)])
 
         elif muscle_id in ("deltoid_anterior", "deltoid_lateral", "deltoid_posterior"):
-            # Proximal clavicular/acromial rim blends smoothly to Spine; humeral deltoid cap reaches 1.0 Arm
-            arm_t = smoothstep(sh.z + 0.045, sh.z - 0.030, p.z)
-            w_arm = 0.15 + 0.85 * arm_t
+            # Medial clavicular/scapular origins stay anchored on Spine; lateral humeral deltoid cap follows Arm
+            lat_x = smoothstep(abs(sh.x) * 0.80, abs(sh.x) * 1.04, p.x * s)
+            low_z = smoothstep(sh.z + 0.035, sh.z - 0.045, p.z)
+            w_arm = lat_x * (0.25 + 0.70 * low_z)
             set_weights(idx, [(arm, w_arm), ("Spine", 1.0 - w_arm)])
 
         elif muscle_id == "rotator_cuff":
-            # Scapular origin -> Spine, lateral humeral head insertion -> Arm
-            arm_t = smoothstep(abs(sh.x) * 0.72, abs(sh.x) * 1.02, p.x * s) * 0.85
-            set_weights(idx, [("Spine", 1.0 - arm_t), (arm, arm_t)])
+            # Scapular fossa belly stays flush on Spine; only lateral humeral head insertion blends gently into Arm
+            lat_x = smoothstep(abs(sh.x) * 0.90, abs(sh.x) * 1.12, p.x * s)
+            w_arm = lat_x * 0.45
+            set_weights(idx, [("Spine", 1.0 - w_arm), (arm, w_arm)])
 
         elif muscle_id in ("biceps_brachii", "brachialis", "triceps_brachii"):
             # Proximal shoulder origin gently blends to Spine; mid-humerus is Arm; below elbow reaches 1.0 ForeArm
