@@ -114,11 +114,9 @@
     ],
     "erector_spinae": [
       "erector[\\s._-]*spinae",
-      "iliocostalis[\\s._-]*(lumborum|thoracis)",
-      "longissimus[\\s._-]*thoracis",
-      "spinalis[\\s._-]*thoracis",
-      "multifidus",
-      "quadratus[\\s._-]*lumborum"
+      "(?:^|[\\s._-])iliocostalis[\\s._-]*(lumborum|thoracis)",
+      "(?:^|[\\s._-])longissimus[\\s._-]*thoracis",
+      "(?:^|[\\s._-])spinalis[\\s._-]*thoracis"
     ],
     "rectus_abdominis": [
       "rectus[\\s._-]*abdominis",

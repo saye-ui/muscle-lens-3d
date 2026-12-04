@@ -63,6 +63,10 @@ describe('Blender Z-Anatomy Muscle Mapping Contract', () => {
       'Iliocostalis cervicis.l',
       'Longissimus cervicis.r',
       'Spinalis cervicis.l',
+      'Multifidus colli muscle.l',
+      'Multifidus thoracis muscle.r',
+      'Semispinalis thoracis muscle.l',
+      'Quadratus lumborum muscle.r',
     ];
 
     for (const rawName of excluded) {
