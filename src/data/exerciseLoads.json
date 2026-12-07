@@ -1,0 +1,88 @@
+[
+  {
+    "exerciseId": "barbell_back_squat",
+    "loadPoint": "shoulders",
+    "forceDirection": [0, -1, 0],
+    "loadMagnitude": 1.0,
+    "torsoGravityWeight": 0.25
+  },
+  {
+    "exerciseId": "barbell_bench_press",
+    "loadPoint": "both_hands",
+    "forceDirection": [0, -1, 0],
+    "loadMagnitude": 1.0,
+    "torsoGravityWeight": 0.0
+  },
+  {
+    "exerciseId": "conventional_deadlift",
+    "loadPoint": "both_hands",
+    "forceDirection": [0, -1, 0],
+    "loadMagnitude": 1.0,
+    "torsoGravityWeight": 0.22
+  },
+  {
+    "exerciseId": "lat_pulldown",
+    "loadPoint": "both_hands",
+    "forceDirection": [0, 1, 0],
+    "loadMagnitude": 1.0,
+    "torsoGravityWeight": 0.0
+  },
+  {
+    "exerciseId": "bent_over_row",
+    "loadPoint": "both_hands",
+    "forceDirection": [0, -1, 0],
+    "loadMagnitude": 1.0,
+    "torsoGravityWeight": 0.2
+  },
+  {
+    "exerciseId": "overhead_press",
+    "loadPoint": "both_hands",
+    "forceDirection": [0, -1, 0],
+    "loadMagnitude": 1.0,
+    "torsoGravityWeight": 0.12
+  },
+  {
+    "exerciseId": "dumbbell_bicep_curl",
+    "loadPoint": "both_hands",
+    "forceDirection": [0, -1, 0],
+    "loadMagnitude": 1.0,
+    "torsoGravityWeight": 0.0,
+    "gripBias": "supinated"
+  },
+  {
+    "exerciseId": "forearm_plank",
+    "loadPoint": "pelvis",
+    "forceDirection": [0, -1, 0],
+    "loadMagnitude": 1.0,
+    "torsoGravityWeight": 0.45
+  },
+  {
+    "exerciseId": "romanian_deadlift",
+    "loadPoint": "both_hands",
+    "forceDirection": [0, -1, 0],
+    "loadMagnitude": 1.0,
+    "torsoGravityWeight": 0.25
+  },
+  {
+    "exerciseId": "parallel_bar_dip",
+    "loadPoint": "both_hands",
+    "forceDirection": [0, 1, 0],
+    "loadMagnitude": 1.0,
+    "torsoGravityWeight": 0.1
+  },
+  {
+    "exerciseId": "hammer_curl",
+    "loadPoint": "both_hands",
+    "forceDirection": [0, -1, 0],
+    "loadMagnitude": 1.0,
+    "torsoGravityWeight": 0.0,
+    "gripBias": "neutral"
+  },
+  {
+    "exerciseId": "standing_calf_raise",
+    "loadPoint": "shoulders",
+    "forceDirection": [0, -1, 0],
+    "loadMagnitude": 1.0,
+    "torsoGravityWeight": 0.1
+  }
+]

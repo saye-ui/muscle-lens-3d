@@ -31,6 +31,7 @@ export function CameraRig() {
 
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const cameraRequestNonce = useAppStore((s) => s.cameraRequestNonce);
+  const isDraggingGizmo = useAppStore((s) => s.activeDragHandle !== null);
 
   const isTransitioningRef = useRef(false);
   const targetPosRef = useRef(new THREE.Vector3(...CAMERA_PRESET_POSITIONS.iso.position));
@@ -47,7 +48,7 @@ export function CameraRig() {
     const controls = controlsRef.current;
     if (!controls) return;
 
-    if (isTransitioningRef.current) {
+    if (isTransitioningRef.current && !isDraggingGizmo) {
       const alpha = 1 - Math.exp(-Math.min(delta, 0.05) * 7.5);
       camera.position.lerp(targetPosRef.current, alpha);
       controls.target.lerp(targetLookRef.current, alpha);
@@ -80,6 +81,7 @@ export function CameraRig() {
     <OrbitControls
       ref={controlsRef}
       makeDefault
+      enabled={!isDraggingGizmo}
       enableDamping
       dampingFactor={0.08}
       enablePan

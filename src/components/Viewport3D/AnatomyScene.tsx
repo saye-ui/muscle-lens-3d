@@ -7,13 +7,34 @@ import {
   loadExerciseAnimationClip,
   normalizeAnimationClip,
 } from '../../engine/animationLoader';
+import {
+  applyFreePoseIK,
+  captureFreePoseFromSkeleton,
+  createRestFreePose,
+  indexSkeletonBones,
+  type SkeletonBoneMap,
+} from '../../engine/ikController';
 import { syncAnatomyMaterials } from '../../engine/materialController';
 import { indexAndValidateScene, type IndexedAnatomyScene } from '../../engine/meshValidator';
+import { computeMuscleStretches } from '../../engine/stretchCalculator';
+import {
+  estimateLiveTorqueActivation,
+  estimatePresetDynamicActivation,
+  resolveLoadAnchorWorldPositions,
+} from '../../engine/torqueEstimator';
 import { useAppStore } from '../../store/useAppStore';
+import type {
+  IkHandleId,
+  LiveMuscleActivation,
+  LiveMuscleStretch,
+  Vec3Tuple,
+} from '../../types/anatomy';
+import { PoseGizmos } from './PoseGizmos';
 
 const MAIN_MODEL_URL = '/models/human_muscles_v1.glb';
 const BASE_CYCLES_PER_SECOND = 0.28;
 const CROSSFADE_DURATION_SEC = 0.26;
+const UI_ANALYSIS_SYNC_INTERVAL_SEC = 0.065; // ~15 Hz smooth panel updates
 
 interface AnatomySceneProps {
   onStatusChange?: (status: { loading: boolean; error: string | null }) => void;
@@ -33,12 +54,20 @@ function findPickableMuscleId(intersections: THREE.Intersection[]): string | nul
 export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
   const [modelRoot, setModelRoot] = useState<THREE.Group | null>(null);
   const indexedRef = useRef<IndexedAnatomyScene | null>(null);
+  const bonesRef = useRef<SkeletonBoneMap>({});
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const activeActionRef = useRef<THREE.AnimationAction | null>(null);
   const prevActionRef = useRef<THREE.AnimationAction | null>(null);
   const prevFrozenTimeRef = useRef<number>(0);
   const crossfadeElapsedRef = useRef<number>(CROSSFADE_DURATION_SEC);
   const clipDurationRef = useRef<number>(1);
+
+  // Live Phase 3 refs for 60 FPS gizmo & material sync without React re-render overhead
+  const achievedHandlesRef = useRef<Record<IkHandleId, Vec3Tuple>>(createRestFreePose().targets);
+  const loadAnchorsRef = useRef<THREE.Vector3[]>([]);
+  const lastImportNonceRef = useRef<number>(0);
+  const uiSyncAccumulatorRef = useRef<number>(UI_ANALYSIS_SYNC_INTERVAL_SEC);
+  const lastModeSignatureRef = useRef<string>('');
 
   const currentExerciseId = useAppStore((s) => s.currentExerciseId);
   const setHoveredMuscle = useAppStore((s) => s.setHoveredMuscle);
@@ -61,6 +90,7 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
           MUSCLES.map((m) => m.id),
         );
         indexedRef.current = indexed;
+        bonesRef.current = indexSkeletonBones(root);
         setValidationReport(indexed.report);
 
         const mixer = new THREE.AnimationMixer(root);
@@ -100,7 +130,6 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
         if (cancelled) return;
         const normalizedClip = normalizeAnimationClip(rawClip, root);
 
-        // Retire any older crossfade source before moving current active action into prev slot
         if (prevActionRef.current && prevActionRef.current !== activeActionRef.current) {
           prevActionRef.current.stop();
         }
@@ -144,69 +173,157 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
     };
   }, [currentExerciseId, modelRoot, onStatusChange]);
 
-  // 3. Per-frame animation evaluation (with CrossFade) & material heatmap sync
+  // 3. Per-frame skeleton evaluation (Preset Animation OR Free Pose IK) & real-time biomechanics
   useFrame((_, delta) => {
     const indexed = indexedRef.current;
     const mixer = mixerRef.current;
+    const bones = bonesRef.current;
     if (!indexed) return;
 
     const state = useAppStore.getState();
     const dt = Math.min(delta, 0.05);
+    const exercise = getExerciseById(state.currentExerciseId);
     let phase = state.phase;
 
-    if (state.isPlaying) {
-      phase = (phase + dt * BASE_CYCLES_PER_SECOND * state.speed) % 1;
-      state.setPhase(phase, false);
+    // Handle one-shot pose snapshot import when entering Free Pose mode or clicking "Import Pose"
+    if (state.appMode === 'free_pose' && state.poseImportNonce !== lastImportNonceRef.current) {
+      lastImportNonceRef.current = state.poseImportNonce;
+      const activeAction = activeActionRef.current;
+      if (mixer && activeAction) {
+        activeAction.setEffectiveWeight(1);
+        activeAction.time = phase * clipDurationRef.current;
+        mixer.update(0);
+      }
+      const snapshot = captureFreePoseFromSkeleton(bones, state.freePose);
+      state.applyFreePoseSnapshot(snapshot);
+      // Force immediate UI refresh next line
+      uiSyncAccumulatorRef.current = UI_ANALYSIS_SYNC_INTERVAL_SEC;
     }
 
-    const activeAction = activeActionRef.current;
-    if (mixer && activeAction) {
-      activeAction.time = phase * clipDurationRef.current;
+    const latestState = useAppStore.getState();
+    let liveActivations: LiveMuscleActivation[] | undefined;
+    let liveStretches: LiveMuscleStretch[] | undefined;
 
-      const prevAction = prevActionRef.current;
-      if (prevAction && state.isPlaying && crossfadeElapsedRef.current < CROSSFADE_DURATION_SEC) {
-        crossfadeElapsedRef.current = Math.min(
-          CROSSFADE_DURATION_SEC,
-          crossfadeElapsedRef.current + dt,
-        );
-        const alpha = crossfadeElapsedRef.current / CROSSFADE_DURATION_SEC;
-        prevAction.time = prevFrozenTimeRef.current;
-        prevAction.setEffectiveWeight(1 - alpha);
-        activeAction.setEffectiveWeight(alpha);
+    if (latestState.appMode === 'preset') {
+      if (latestState.isPlaying) {
+        phase = (phase + dt * BASE_CYCLES_PER_SECOND * latestState.speed) % 1;
+        latestState.setPhase(phase, false);
+      }
 
-        if (alpha >= 1) {
+      const activeAction = activeActionRef.current;
+      if (mixer && activeAction) {
+        activeAction.time = phase * clipDurationRef.current;
+
+        const prevAction = prevActionRef.current;
+        if (
+          prevAction &&
+          latestState.isPlaying &&
+          crossfadeElapsedRef.current < CROSSFADE_DURATION_SEC
+        ) {
+          crossfadeElapsedRef.current = Math.min(
+            CROSSFADE_DURATION_SEC,
+            crossfadeElapsedRef.current + dt,
+          );
+          const alpha = crossfadeElapsedRef.current / CROSSFADE_DURATION_SEC;
+          prevAction.time = prevFrozenTimeRef.current;
+          prevAction.setEffectiveWeight(1 - alpha);
+          activeAction.setEffectiveWeight(alpha);
+
+          if (alpha >= 1) {
+            prevAction.stop();
+            prevActionRef.current = null;
+            activeAction.setEffectiveWeight(1);
+          }
+        } else if (prevAction) {
           prevAction.stop();
           prevActionRef.current = null;
           activeAction.setEffectiveWeight(1);
         }
-      } else if (prevAction) {
-        prevAction.stop();
-        prevActionRef.current = null;
-        activeAction.setEffectiveWeight(1);
+
+        mixer.update(0);
       }
 
-      mixer.update(0);
+      const activePhase = getPhaseAtProgress(exercise, phase);
+
+      if (latestState.analysisViewMode === 'stretch') {
+        liveStretches = computeMuscleStretches(bones);
+      }
+      if (latestState.weightDisplayMode === 'dynamic') {
+        liveActivations = estimatePresetDynamicActivation(
+          exercise,
+          bones,
+          phase,
+          activePhase.type,
+        );
+      }
+
+      const pulseFactor = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2);
+
+      syncAnatomyMaterials(indexed, {
+        exercise,
+        contractionType: activePhase.type,
+        hoveredMuscleId: latestState.hoveredMuscleId,
+        selectedMuscleId: latestState.selectedMuscleId,
+        showSkeleton: latestState.showSkeleton,
+        boneOpacity: latestState.boneOpacity,
+        hideInactiveMuscles: latestState.hideInactiveMuscles,
+        peelSuperficial: latestState.peelSuperficial,
+        inactiveOpacity: latestState.inactiveOpacity,
+        pulseFactor,
+        analysisViewMode: latestState.analysisViewMode,
+        liveActivations,
+        liveStretches,
+      });
+    } else {
+      // FREE POSE MODE: solve 2-bone IK + ROM limits and run live stretch & torque estimators
+      const achieved = applyFreePoseIK(bones, latestState.freePose);
+      achievedHandlesRef.current = achieved;
+      loadAnchorsRef.current = resolveLoadAnchorWorldPositions(bones, latestState.freePose.loadPoint);
+
+      liveStretches = computeMuscleStretches(bones);
+      liveActivations = estimateLiveTorqueActivation(bones, {
+        loadPoint: latestState.freePose.loadPoint,
+        forceDirection: latestState.freePose.forceDirection,
+        torsoGravityWeight: 0.22,
+      });
+
+      syncAnatomyMaterials(indexed, {
+        exercise,
+        contractionType: 'isometric',
+        hoveredMuscleId: latestState.hoveredMuscleId,
+        selectedMuscleId: latestState.selectedMuscleId,
+        showSkeleton: latestState.showSkeleton,
+        boneOpacity: latestState.boneOpacity,
+        hideInactiveMuscles: latestState.hideInactiveMuscles,
+        peelSuperficial: latestState.peelSuperficial,
+        inactiveOpacity: latestState.inactiveOpacity,
+        pulseFactor: 0.35,
+        analysisViewMode: latestState.analysisViewMode,
+        liveActivations,
+        liveStretches,
+      });
     }
 
-    const exercise = getExerciseById(state.currentExerciseId);
-    const activePhase = getPhaseAtProgress(exercise, phase);
-    const pulseFactor = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2);
+    // Throttled push of live biomechanics readouts to React UI panels (~15 Hz or immediately on mode change)
+    const modeSig = `${latestState.appMode}|${latestState.analysisViewMode}|${latestState.weightDisplayMode}|${latestState.currentExerciseId}`;
+    const modeChanged = modeSig !== lastModeSignatureRef.current;
+    uiSyncAccumulatorRef.current += dt;
 
-    syncAnatomyMaterials(indexed, {
-      exercise,
-      contractionType: activePhase.type,
-      hoveredMuscleId: state.hoveredMuscleId,
-      selectedMuscleId: state.selectedMuscleId,
-      showSkeleton: state.showSkeleton,
-      boneOpacity: state.boneOpacity,
-      hideInactiveMuscles: state.hideInactiveMuscles,
-      peelSuperficial: state.peelSuperficial,
-      inactiveOpacity: state.inactiveOpacity,
-      pulseFactor,
-    });
+    if (
+      (liveActivations || liveStretches) &&
+      (modeChanged || uiSyncAccumulatorRef.current >= UI_ANALYSIS_SYNC_INTERVAL_SEC)
+    ) {
+      lastModeSignatureRef.current = modeSig;
+      uiSyncAccumulatorRef.current = 0;
+      latestState.setLiveAnalysis(
+        liveActivations ?? latestState.liveActivations,
+        liveStretches ?? latestState.liveStretches,
+      );
+    }
   });
 
   const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
+    if (useAppStore.getState().activeDragHandle) return;
     const muscleId = findPickableMuscleId(e.intersections);
     if (muscleId) {
       e.stopPropagation();
@@ -223,6 +340,7 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
   };
 
   const handlePointerOut = () => {
+    if (useAppStore.getState().activeDragHandle) return;
     document.body.style.cursor = 'auto';
     if (useAppStore.getState().hoveredMuscleId !== null) {
       setHoveredMuscle(null);
@@ -230,6 +348,7 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
   };
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
+    if (useAppStore.getState().activeDragHandle) return;
     const muscleId = findPickableMuscleId(e.intersections);
     if (!muscleId) return;
     e.stopPropagation();
@@ -287,6 +406,8 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
           onClick={handleClick}
         />
       )}
+
+      <PoseGizmos achievedHandlesRef={achievedHandlesRef} loadAnchorsRef={loadAnchorsRef} />
     </>
   );
 }

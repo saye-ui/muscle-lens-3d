@@ -145,4 +145,56 @@ describe('materialController', () => {
     expect(stray.visible).toBe(false);
     expect(bone.visible).toBe(false);
   });
+
+  it('colors stretched muscles cyan-blue, shortened muscles warm-orange, and neutral muscles translucent in stretch view', () => {
+    const { indexed, quad, pec, adductor } = buildMockScene();
+    const squat = getExerciseById('barbell_back_squat');
+
+    syncAnatomyMaterials(indexed, {
+      exercise: squat,
+      contractionType: 'isometric',
+      hoveredMuscleId: null,
+      selectedMuscleId: null,
+      showSkeleton: true,
+      hideInactiveMuscles: false,
+      peelSuperficial: false,
+      inactiveOpacity: 0.18,
+      pulseFactor: 0.5,
+      analysisViewMode: 'stretch',
+      liveStretches: [
+        {
+          muscleId: 'quadriceps',
+          strain: 0.18,
+          status: 'stretched',
+          currentLength: 0.52,
+          restLength: 0.44,
+        },
+        {
+          muscleId: 'pectoralis_major',
+          strain: -0.14,
+          status: 'shortened',
+          currentLength: 0.19,
+          restLength: 0.22,
+        },
+        {
+          muscleId: 'adductors',
+          strain: 0.01,
+          status: 'neutral',
+          currentLength: 0.31,
+          restLength: 0.307,
+        },
+      ],
+    });
+
+    const quadMat = quad.material as THREE.MeshStandardMaterial;
+    const pecMat = pec.material as THREE.MeshStandardMaterial;
+    const addMat = adductor.material as THREE.MeshStandardMaterial;
+
+    expect(quadMat.color.getHexString()).toBe('0ea5e9');
+    expect(quadMat.transparent).toBe(false);
+    expect(pecMat.color.getHexString()).toBe('f97316');
+    expect(pecMat.transparent).toBe(false);
+    expect(addMat.transparent).toBe(true);
+    expect(addMat.depthWrite).toBe(false);
+  });
 });

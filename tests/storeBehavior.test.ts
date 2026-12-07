@@ -49,4 +49,19 @@ describe('useAppStore superficial peel & selection behavior', () => {
     useAppStore.getState().selectMuscle('quadriceps', true);
     expect(useAppStore.getState().peelSuperficial).toBe(false);
   });
+
+  it('mirrors hand IK targets when mirrorMode is enabled and unlocks pinFeet when lifting a foot', () => {
+    useAppStore.getState().setAppMode('free_pose');
+    expect(useAppStore.getState().appMode).toBe('free_pose');
+    expect(useAppStore.getState().isPlaying).toBe(false);
+
+    useAppStore.getState().setMirrorMode(true);
+    useAppStore.getState().updateIkTarget('leftHand', [0.32, 1.35, 0.25]);
+    expect(useAppStore.getState().freePose.targets.rightHand).toEqual([-0.32, 1.35, 0.25]);
+
+    useAppStore.getState().setPinFeet(true);
+    useAppStore.getState().updateIkTarget('leftFoot', [0.15, 0.35, 0.2]);
+    expect(useAppStore.getState().freePose.pinFeet).toBe(false);
+    expect(useAppStore.getState().freePose.targets.rightFoot).toEqual([-0.15, 0.35, 0.2]);
+  });
 });

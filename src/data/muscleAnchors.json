@@ -1,0 +1,202 @@
+[
+  {
+    "muscleId": "pectoralis_major",
+    "originBone": "Spine",
+    "originOffset": [0.03, 0.34, 0.11],
+    "insertionBone": "LeftArm",
+    "insertionOffset": [0.015, -0.085, 0.025],
+    "symmetric": true
+  },
+  {
+    "muscleId": "serratus_anterior",
+    "originBone": "Spine",
+    "originOffset": [0.14, 0.20, 0.06],
+    "insertionBone": "LeftArm",
+    "insertionOffset": [-0.04, -0.05, -0.06],
+    "symmetric": true
+  },
+  {
+    "muscleId": "deltoid_anterior",
+    "originBone": "Spine",
+    "originOffset": [0.11, 0.43, 0.06],
+    "insertionBone": "LeftArm",
+    "insertionOffset": [0.04, -0.14, 0.02],
+    "symmetric": true
+  },
+  {
+    "muscleId": "deltoid_lateral",
+    "originBone": "Spine",
+    "originOffset": [0.185, 0.45, -0.008],
+    "insertionBone": "LeftArm",
+    "insertionOffset": [0.05, -0.145, -0.008],
+    "symmetric": true
+  },
+  {
+    "muscleId": "deltoid_posterior",
+    "originBone": "Spine",
+    "originOffset": [0.11, 0.41, -0.08],
+    "insertionBone": "LeftArm",
+    "insertionOffset": [0.04, -0.14, -0.03],
+    "symmetric": true
+  },
+  {
+    "muscleId": "rotator_cuff",
+    "originBone": "Spine",
+    "originOffset": [0.09, 0.36, -0.08],
+    "insertionBone": "LeftArm",
+    "insertionOffset": [0.025, -0.02, -0.02],
+    "symmetric": true
+  },
+  {
+    "muscleId": "biceps_brachii",
+    "originBone": "Spine",
+    "originOffset": [0.175, 0.41, 0.025],
+    "insertionBone": "LeftForeArm",
+    "insertionOffset": [0.005, -0.055, 0.025],
+    "symmetric": true
+  },
+  {
+    "muscleId": "brachialis",
+    "originBone": "LeftArm",
+    "originOffset": [0.025, -0.17, 0.02],
+    "insertionBone": "LeftForeArm",
+    "insertionOffset": [0.002, -0.045, 0.02],
+    "symmetric": true
+  },
+  {
+    "muscleId": "triceps_brachii",
+    "originBone": "Spine",
+    "originOffset": [0.165, 0.365, -0.04],
+    "insertionBone": "LeftForeArm",
+    "insertionOffset": [0.005, 0.015, -0.048],
+    "symmetric": true
+  },
+  {
+    "muscleId": "forearm_flexors",
+    "originBone": "LeftArm",
+    "originOffset": [0.03, -0.28, 0.015],
+    "insertionBone": "LeftForeArm",
+    "insertionOffset": [0.02, -0.23, 0.03],
+    "symmetric": true
+  },
+  {
+    "muscleId": "forearm_extensors",
+    "originBone": "LeftArm",
+    "originOffset": [0.06, -0.23, 0.015],
+    "insertionBone": "LeftForeArm",
+    "insertionOffset": [0.035, -0.24, 0.02],
+    "symmetric": true
+  },
+  {
+    "muscleId": "latissimus_dorsi",
+    "originBone": "Hips",
+    "originOffset": [0.04, 0.08, -0.09],
+    "insertionBone": "LeftArm",
+    "insertionOffset": [0.01, -0.06, 0.015],
+    "symmetric": true
+  },
+  {
+    "muscleId": "trapezius_upper",
+    "originBone": "Neck",
+    "originOffset": [0.02, 0.08, -0.05],
+    "insertionBone": "Spine",
+    "insertionOffset": [0.175, 0.44, -0.02],
+    "symmetric": true
+  },
+  {
+    "muscleId": "trapezius_mid_lower",
+    "originBone": "Spine",
+    "originOffset": [0.015, 0.24, -0.095],
+    "insertionBone": "LeftArm",
+    "insertionOffset": [-0.045, 0.02, -0.055],
+    "symmetric": true
+  },
+  {
+    "muscleId": "teres_major",
+    "originBone": "Spine",
+    "originOffset": [0.11, 0.26, -0.08],
+    "insertionBone": "LeftArm",
+    "insertionOffset": [0.015, -0.055, 0.01],
+    "symmetric": true
+  },
+  {
+    "muscleId": "erector_spinae",
+    "originBone": "Hips",
+    "originOffset": [0.04, 0.02, -0.085],
+    "insertionBone": "Spine",
+    "insertionOffset": [0.04, 0.34, -0.09],
+    "symmetric": true
+  },
+  {
+    "muscleId": "rectus_abdominis",
+    "originBone": "Hips",
+    "originOffset": [0.03, -0.07, 0.095],
+    "insertionBone": "Spine",
+    "insertionOffset": [0.035, 0.22, 0.11],
+    "symmetric": true
+  },
+  {
+    "muscleId": "obliques",
+    "originBone": "Hips",
+    "originOffset": [0.125, -0.02, 0.045],
+    "insertionBone": "Spine",
+    "insertionOffset": [0.13, 0.20, 0.065],
+    "symmetric": true
+  },
+  {
+    "muscleId": "transversus_abdominis",
+    "originBone": "Hips",
+    "originOffset": [0.11, 0.0, 0.05],
+    "insertionBone": "Spine",
+    "insertionOffset": [0.11, 0.16, 0.07],
+    "symmetric": true
+  },
+  {
+    "muscleId": "gluteus_maximus",
+    "originBone": "Hips",
+    "originOffset": [0.065, 0.04, -0.10],
+    "insertionBone": "LeftUpLeg",
+    "insertionOffset": [0.02, -0.16, -0.045],
+    "symmetric": true
+  },
+  {
+    "muscleId": "gluteus_medius",
+    "originBone": "Hips",
+    "originOffset": [0.125, 0.075, -0.02],
+    "insertionBone": "LeftUpLeg",
+    "insertionOffset": [0.05, -0.04, -0.01],
+    "symmetric": true
+  },
+  {
+    "muscleId": "quadriceps",
+    "originBone": "Hips",
+    "originOffset": [0.105, -0.01, 0.08],
+    "insertionBone": "LeftLeg",
+    "insertionOffset": [0.0, 0.012, 0.055],
+    "symmetric": true
+  },
+  {
+    "muscleId": "hamstrings",
+    "originBone": "Hips",
+    "originOffset": [0.07, -0.085, -0.055],
+    "insertionBone": "LeftLeg",
+    "insertionOffset": [0.0, -0.045, -0.045],
+    "symmetric": true
+  },
+  {
+    "muscleId": "adductors",
+    "originBone": "Hips",
+    "originOffset": [0.03, -0.09, 0.02],
+    "insertionBone": "LeftUpLeg",
+    "insertionOffset": [-0.035, -0.32, -0.01],
+    "symmetric": true
+  },
+  {
+    "muscleId": "calves",
+    "originBone": "LeftUpLeg",
+    "originOffset": [-0.02, -0.43, -0.05],
+    "insertionBone": "LeftFoot",
+    "insertionOffset": [0.0, -0.02, -0.065],
+    "symmetric": true
+  }
+]

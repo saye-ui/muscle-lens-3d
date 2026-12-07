@@ -1,0 +1,104 @@
+{
+  "shoulder_flex": [
+    { "muscleId": "deltoid_anterior", "factor": 0.45, "preferredRole": "primary", "actionLabel": "肩前屈抗力矩发力" },
+    { "muscleId": "pectoralis_major", "factor": 0.28, "preferredRole": "synergist", "actionLabel": "锁骨束协同肩前屈" },
+    { "muscleId": "biceps_brachii", "factor": 0.12, "preferredRole": "synergist", "actionLabel": "长/短头辅助肩前屈" },
+    { "muscleId": "serratus_anterior", "factor": 0.08, "preferredRole": "stabilizer", "actionLabel": "肩胛前伸上回旋稳定" },
+    { "muscleId": "rotator_cuff", "factor": 0.07, "preferredRole": "stabilizer", "actionLabel": "盂肱关节居中稳定" }
+  ],
+  "shoulder_ext": [
+    { "muscleId": "latissimus_dorsi", "factor": 0.42, "preferredRole": "primary", "actionLabel": "肩后伸主导拉动" },
+    { "muscleId": "teres_major", "factor": 0.18, "preferredRole": "synergist", "actionLabel": "协同背阔肌肩后伸" },
+    { "muscleId": "deltoid_posterior", "factor": 0.22, "preferredRole": "synergist", "actionLabel": "三角肌后束肩伸拉回" },
+    { "muscleId": "triceps_brachii", "factor": 0.10, "preferredRole": "synergist", "actionLabel": "长头协助肩后伸" },
+    { "muscleId": "trapezius_mid_lower", "factor": 0.08, "preferredRole": "stabilizer", "actionLabel": "肩胛后缩稳定" }
+  ],
+  "shoulder_abd": [
+    { "muscleId": "deltoid_lateral", "factor": 0.44, "preferredRole": "primary", "actionLabel": "肩外展主导抬举" },
+    { "muscleId": "deltoid_anterior", "factor": 0.18, "preferredRole": "synergist", "actionLabel": "前束协同上举" },
+    { "muscleId": "trapezius_upper", "factor": 0.18, "preferredRole": "synergist", "actionLabel": "上斜方肌上回旋肩胛" },
+    { "muscleId": "serratus_anterior", "factor": 0.10, "preferredRole": "stabilizer", "actionLabel": "前锯肌辅助肩胛上回旋" },
+    { "muscleId": "rotator_cuff", "factor": 0.10, "preferredRole": "stabilizer", "actionLabel": "冈上肌启动与稳固肱骨头" }
+  ],
+  "shoulder_add": [
+    { "muscleId": "latissimus_dorsi", "factor": 0.44, "preferredRole": "primary", "actionLabel": "肩内收强力下拉" },
+    { "muscleId": "teres_major", "factor": 0.18, "preferredRole": "synergist", "actionLabel": "大圆肌协同肩内收" },
+    { "muscleId": "pectoralis_major", "factor": 0.20, "preferredRole": "synergist", "actionLabel": "胸肋束协同肩内收下压" },
+    { "muscleId": "trapezius_mid_lower", "factor": 0.12, "preferredRole": "stabilizer", "actionLabel": "下斜方肌稳固肩胛下沉" },
+    { "muscleId": "rotator_cuff", "factor": 0.06, "preferredRole": "stabilizer", "actionLabel": "深层稳定盂肱关节" }
+  ],
+  "shoulder_h_add": [
+    { "muscleId": "pectoralis_major", "factor": 0.56, "preferredRole": "primary", "actionLabel": "肩水平内收主导推挤" },
+    { "muscleId": "deltoid_anterior", "factor": 0.24, "preferredRole": "synergist", "actionLabel": "前束协同水平内收" },
+    { "muscleId": "serratus_anterior", "factor": 0.12, "preferredRole": "stabilizer", "actionLabel": "稳固肩胛紧贴胸廓" },
+    { "muscleId": "rotator_cuff", "factor": 0.08, "preferredRole": "stabilizer", "actionLabel": "居中保护盂肱关节" }
+  ],
+  "shoulder_h_abd": [
+    { "muscleId": "deltoid_posterior", "factor": 0.38, "preferredRole": "primary", "actionLabel": "肩水平外展主导后拉" },
+    { "muscleId": "trapezius_mid_lower", "factor": 0.30, "preferredRole": "primary", "actionLabel": "中下斜方与菱形肌夹紧肩胛" },
+    { "muscleId": "latissimus_dorsi", "factor": 0.16, "preferredRole": "synergist", "actionLabel": "协同背部后拉" },
+    { "muscleId": "rotator_cuff", "factor": 0.16, "preferredRole": "stabilizer", "actionLabel": "冈下肌/小圆肌外旋稳肩" }
+  ],
+  "elbow_flex": [
+    { "muscleId": "biceps_brachii", "factor": 0.48, "preferredRole": "primary", "actionLabel": "屈肘抗阻主导发力" },
+    { "muscleId": "brachialis", "factor": 0.24, "preferredRole": "synergist", "actionLabel": "深层纯粹屈肘协同" },
+    { "muscleId": "forearm_extensors", "factor": 0.16, "preferredRole": "synergist", "actionLabel": "肱桡肌辅助屈肘" },
+    { "muscleId": "forearm_flexors", "factor": 0.12, "preferredRole": "stabilizer", "actionLabel": "握持与腕部等长稳定" }
+  ],
+  "elbow_ext": [
+    { "muscleId": "triceps_brachii", "factor": 0.84, "preferredRole": "primary", "actionLabel": "伸肘抗阻主导推伸" },
+    { "muscleId": "forearm_extensors", "factor": 0.08, "preferredRole": "stabilizer", "actionLabel": "腕背伸稳定传导推力" },
+    { "muscleId": "forearm_flexors", "factor": 0.08, "preferredRole": "stabilizer", "actionLabel": "握柄稳定" }
+  ],
+  "spine_ext": [
+    { "muscleId": "erector_spinae", "factor": 0.64, "preferredRole": "primary", "actionLabel": "抗脊柱前屈等长/伸背稳定" },
+    { "muscleId": "transversus_abdominis", "factor": 0.18, "preferredRole": "stabilizer", "actionLabel": "建立腹内压保护腰椎" },
+    { "muscleId": "trapezius_mid_lower", "factor": 0.10, "preferredRole": "stabilizer", "actionLabel": "维持胸椎伸展挺胸" },
+    { "muscleId": "obliques", "factor": 0.08, "preferredRole": "stabilizer", "actionLabel": "躯干环状刚性稳定" }
+  ],
+  "spine_flex": [
+    { "muscleId": "rectus_abdominis", "factor": 0.48, "preferredRole": "primary", "actionLabel": "抗脊柱超伸/腹壁屈干发力" },
+    { "muscleId": "obliques", "factor": 0.28, "preferredRole": "synergist", "actionLabel": "腹内外斜肌收紧肋骨" },
+    { "muscleId": "transversus_abdominis", "factor": 0.24, "preferredRole": "stabilizer", "actionLabel": "深层束腰稳固骨盆与腰椎" }
+  ],
+  "spine_lat": [
+    { "muscleId": "obliques", "factor": 0.56, "preferredRole": "primary", "actionLabel": "抗侧屈/抗旋转核心发力" },
+    { "muscleId": "transversus_abdominis", "factor": 0.24, "preferredRole": "stabilizer", "actionLabel": "深层核心防侧移" },
+    { "muscleId": "erector_spinae", "factor": 0.20, "preferredRole": "stabilizer", "actionLabel": "单侧竖脊肌协同抗侧屈" }
+  ],
+  "hip_ext": [
+    { "muscleId": "gluteus_maximus", "factor": 0.48, "preferredRole": "primary", "actionLabel": "伸髋抗前倾主导发力" },
+    { "muscleId": "hamstrings", "factor": 0.34, "preferredRole": "primary", "actionLabel": "后链强力协同伸髋" },
+    { "muscleId": "adductors", "factor": 0.12, "preferredRole": "synergist", "actionLabel": "大收肌深层协同伸髋" },
+    { "muscleId": "gluteus_medius", "factor": 0.06, "preferredRole": "stabilizer", "actionLabel": "稳定骨盆防膝内扣" }
+  ],
+  "hip_flex": [
+    { "muscleId": "quadriceps", "factor": 0.55, "preferredRole": "primary", "actionLabel": "股直肌主导屈髋上提" },
+    { "muscleId": "rectus_abdominis", "factor": 0.25, "preferredRole": "stabilizer", "actionLabel": "固定骨盆前侧支点" },
+    { "muscleId": "adductors", "factor": 0.20, "preferredRole": "synergist", "actionLabel": "耻骨肌/长收肌协同屈髋" }
+  ],
+  "hip_abd": [
+    { "muscleId": "gluteus_medius", "factor": 0.65, "preferredRole": "primary", "actionLabel": "臀中/小肌主导髋外展稳骨盆" },
+    { "muscleId": "gluteus_maximus", "factor": 0.35, "preferredRole": "synergist", "actionLabel": "臀大肌上部协同外展" }
+  ],
+  "hip_add": [
+    { "muscleId": "adductors", "factor": 0.85, "preferredRole": "primary", "actionLabel": "内收肌群主导夹腿内收" },
+    { "muscleId": "hamstrings", "factor": 0.15, "preferredRole": "synergist", "actionLabel": "辅助内侧稳定" }
+  ],
+  "knee_ext": [
+    { "muscleId": "quadriceps", "factor": 0.88, "preferredRole": "primary", "actionLabel": "股四头肌伸膝抗阻主导发力" },
+    { "muscleId": "gluteus_medius", "factor": 0.06, "preferredRole": "stabilizer", "actionLabel": "维持股骨膝关节力线" },
+    { "muscleId": "calves", "factor": 0.06, "preferredRole": "stabilizer", "actionLabel": "稳定胫骨下端" }
+  ],
+  "knee_flex": [
+    { "muscleId": "hamstrings", "factor": 0.78, "preferredRole": "primary", "actionLabel": "腘绳肌屈膝主导发力" },
+    { "muscleId": "calves", "factor": 0.22, "preferredRole": "synergist", "actionLabel": "腓肠肌跨膝辅助屈膝" }
+  ],
+  "ankle_plantar": [
+    { "muscleId": "calves", "factor": 1.0, "preferredRole": "primary", "actionLabel": "小腿三头肌跖屈提踵/控重心" }
+  ],
+  "ankle_dorsi": [
+    { "muscleId": "calves", "factor": 0.5, "preferredRole": "stabilizer", "actionLabel": "踝周协同平衡稳定" },
+    { "muscleId": "quadriceps", "factor": 0.5, "preferredRole": "stabilizer", "actionLabel": "下肢重心控制" }
+  ]
+}

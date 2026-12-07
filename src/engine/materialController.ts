@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { MUSCLE_BY_ID, ROLE_SPECS } from '../data/catalog';
-import type { ContractionType, ExerciseDefinition, ExerciseMuscleActivation } from '../types/anatomy';
+import type {
+  AnalysisViewMode,
+  ContractionType,
+  ExerciseDefinition,
+  LiveMuscleActivation,
+  LiveMuscleStretch,
+  MuscleRole,
+} from '../types/anatomy';
 import type { IndexedAnatomyScene } from './meshValidator';
 
 export interface MaterialSyncParams {
@@ -14,6 +21,9 @@ export interface MaterialSyncParams {
   peelSuperficial: boolean;
   inactiveOpacity: number;
   pulseFactor: number;
+  analysisViewMode?: AnalysisViewMode;
+  liveActivations?: LiveMuscleActivation[];
+  liveStretches?: LiveMuscleStretch[];
 }
 
 const BONE_COLOR = new THREE.Color('#e6edf7');
@@ -23,6 +33,12 @@ const INACTIVE_FOCUSED_COLOR = new THREE.Color('#94a3b8');
 const INACTIVE_EMISSIVE = new THREE.Color('#000000');
 const INACTIVE_FOCUSED_EMISSIVE = new THREE.Color('#334155');
 const PEELED_GHOST_COLOR = new THREE.Color('#475569');
+
+// Stretch / Shorten view palette (Cyan-Blue stretched vs Warm-Orange shortened)
+const STRETCH_COLOR = new THREE.Color('#0ea5e9');
+const STRETCH_EMISSIVE = new THREE.Color('#0284c7');
+const SHORTEN_COLOR = new THREE.Color('#f97316');
+const SHORTEN_EMISSIVE = new THREE.Color('#c2410c');
 
 export const PEELED_GHOST_OPACITY = 0.06;
 
@@ -77,11 +93,30 @@ export function syncAnatomyMaterials(
     peelSuperficial,
     inactiveOpacity,
     pulseFactor,
+    analysisViewMode = 'activation',
+    liveActivations,
+    liveStretches,
   } = params;
 
-  const activeById = new Map<string, ExerciseMuscleActivation>();
-  for (const activation of exercise.muscles) {
-    activeById.set(activation.muscleId, activation);
+  const activeById = new Map<string, { role: MuscleRole; weight: number }>();
+  if (liveActivations && liveActivations.length > 0) {
+    for (const item of liveActivations) {
+      activeById.set(item.muscleId, { role: item.role, weight: item.weight });
+    }
+  } else {
+    for (const activation of exercise.muscles) {
+      activeById.set(activation.muscleId, {
+        role: activation.role,
+        weight: activation.weight,
+      });
+    }
+  }
+
+  const stretchById = new Map<string, LiveMuscleStretch>();
+  if (liveStretches) {
+    for (const item of liveStretches) {
+      stretchById.set(item.muscleId, item);
+    }
   }
 
   // 1. Skeleton layer (matte white, supports adjustable X-ray translucency)
@@ -100,11 +135,12 @@ export function syncAnatomyMaterials(
     applyTransparency(mat, boneIsTranslucent, clampedBoneOpacity, !boneIsTranslucent);
   }
 
-  // 2. Indexed anatomical muscles (peeled ghost vs active heatmap vs translucent inactive)
+  // 2. Indexed anatomical muscles (peeled ghost vs stretch view vs activation heatmap vs inactive)
   for (const [muscleId, meshes] of indexed.muscleMeshesById.entries()) {
     const muscleDef = MUSCLE_BY_ID[muscleId];
     const isSuperficial = muscleDef?.layer === 'superficial';
     const activation = activeById.get(muscleId);
+    const stretch = stretchById.get(muscleId);
     const isFocused = hoveredMuscleId === muscleId || selectedMuscleId === muscleId;
 
     for (const mesh of meshes) {
@@ -124,6 +160,39 @@ export function syncAnatomyMaterials(
         continue;
       }
 
+      // Stretch / Shortening View Mode
+      if (analysisViewMode === 'stretch') {
+        if (stretch && stretch.status !== 'neutral') {
+          const isStretched = stretch.status === 'stretched';
+          const intensity = Math.min(1, Math.max(0.25, Math.abs(stretch.strain) / 0.28));
+          mesh.visible = true;
+          mesh.renderOrder = RENDER_ORDER.ACTIVE_MUSCLE;
+          mesh.userData.raycastDisabled = false;
+          mat.color.copy(isStretched ? STRETCH_COLOR : SHORTEN_COLOR);
+          mat.emissive.copy(isStretched ? STRETCH_EMISSIVE : SHORTEN_EMISSIVE);
+          mat.emissiveIntensity = isFocused ? 0.95 : 0.2 + intensity * 0.58;
+          mat.roughness = 0.36;
+          mat.metalness = 0.08;
+          applyTransparency(mat, false, 1.0, true);
+        } else if (hideInactiveMuscles) {
+          mesh.visible = false;
+          mesh.userData.raycastDisabled = true;
+        } else {
+          mesh.visible = true;
+          mesh.renderOrder = RENDER_ORDER.TRANSPARENT_MUSCLE;
+          mesh.userData.raycastDisabled = false;
+          mat.color.copy(isFocused ? INACTIVE_FOCUSED_COLOR : INACTIVE_COLOR);
+          mat.emissive.copy(isFocused ? INACTIVE_FOCUSED_EMISSIVE : INACTIVE_EMISSIVE);
+          mat.emissiveIntensity = isFocused ? 0.35 : 0;
+          mat.roughness = 0.5;
+          mat.metalness = 0.05;
+          const opacity = isFocused ? Math.max(inactiveOpacity, 0.36) : inactiveOpacity;
+          applyTransparency(mat, true, opacity, false);
+        }
+        continue;
+      }
+
+      // Activation Heatmap View Mode
       if (activation) {
         const palette = ROLE_COLORS[activation.role];
         mesh.visible = true;
@@ -134,15 +203,16 @@ export function syncAnatomyMaterials(
         mat.roughness = 0.36;
         mat.metalness = 0.1;
 
+        const weightIntensity = Math.min(1, activation.weight / 40);
         if (isFocused) {
           mat.emissiveIntensity = 0.92;
         } else if (activation.role === 'primary') {
           const phaseBoost = contractionType === 'concentric' ? 0.38 : 0.16;
-          mat.emissiveIntensity = 0.36 + pulseFactor * phaseBoost;
+          mat.emissiveIntensity = 0.32 + weightIntensity * 0.14 + pulseFactor * phaseBoost;
         } else if (activation.role === 'synergist') {
-          mat.emissiveIntensity = 0.28;
+          mat.emissiveIntensity = 0.22 + weightIntensity * 0.18;
         } else {
-          mat.emissiveIntensity = 0.26;
+          mat.emissiveIntensity = 0.2 + weightIntensity * 0.14;
         }
 
         applyTransparency(mat, false, 1.0, true);
@@ -158,21 +228,21 @@ export function syncAnatomyMaterials(
         mat.emissiveIntensity = isFocused ? 0.35 : 0;
         mat.roughness = 0.5;
         mat.metalness = 0.05;
-        const opacity = isFocused ? Math.max(0.48, inactiveOpacity) : inactiveOpacity;
+        const opacity = isFocused ? Math.max(inactiveOpacity, 0.36) : inactiveOpacity;
         applyTransparency(mat, true, opacity, false);
       }
     }
   }
 
-  // 3. Unmatched background meshes (strictly translucent gray background layer)
-  for (const mesh of indexed.unmatchedMeshes) {
-    mesh.visible = !hideInactiveMuscles;
-    mesh.renderOrder = RENDER_ORDER.TRANSPARENT_MUSCLE;
-    mesh.userData.raycastDisabled = true;
-    const mat = mesh.material as THREE.MeshStandardMaterial;
+  // 3. Unmatched non-bone fallback meshes stay ghosted
+  for (const unmatchedMesh of indexed.unmatchedMeshes) {
+    unmatchedMesh.visible = !hideInactiveMuscles;
+    unmatchedMesh.renderOrder = RENDER_ORDER.TRANSPARENT_MUSCLE;
+    unmatchedMesh.userData.raycastDisabled = true;
+    const mat = unmatchedMesh.material as THREE.MeshStandardMaterial;
     mat.color.copy(INACTIVE_COLOR);
     mat.emissive.copy(INACTIVE_EMISSIVE);
     mat.emissiveIntensity = 0;
-    applyTransparency(mat, true, peelSuperficial ? PEELED_GHOST_OPACITY : inactiveOpacity, false);
+    applyTransparency(mat, true, Math.min(inactiveOpacity, 0.12), false);
   }
 }

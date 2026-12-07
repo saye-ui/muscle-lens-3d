@@ -37,12 +37,17 @@ export function Viewport3D() {
     setStatus(next);
   }, []);
 
+  const appMode = useAppStore((s) => s.appMode);
+  const analysisViewMode = useAppStore((s) => s.analysisViewMode);
+  const weightDisplayMode = useAppStore((s) => s.weightDisplayMode);
   const currentExerciseId = useAppStore((s) => s.currentExerciseId);
   const selectedMuscleId = useAppStore((s) => s.selectedMuscleId);
   const showSkeleton = useAppStore((s) => s.showSkeleton);
   const hideInactiveMuscles = useAppStore((s) => s.hideInactiveMuscles);
   const peelSuperficial = useAppStore((s) => s.peelSuperficial);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
+  const liveActivations = useAppStore((s) => s.liveActivations);
+  const liveStretches = useAppStore((s) => s.liveStretches);
 
   const setCameraPreset = useAppStore((s) => s.setCameraPreset);
   const setShowSkeleton = useAppStore((s) => s.setShowSkeleton);
@@ -57,8 +62,15 @@ export function Viewport3D() {
 
   const exercise = getExerciseById(currentExerciseId);
   const selectedMuscle = selectedMuscleId ? MUSCLE_BY_ID[selectedMuscleId] : null;
+
+  const useLiveActivation = appMode === 'free_pose' || weightDisplayMode === 'dynamic';
   const selectedActivation = selectedMuscleId
-    ? exercise.muscles.find((m) => m.muscleId === selectedMuscleId)
+    ? useLiveActivation && liveActivations.length > 0
+      ? liveActivations.find((m) => m.muscleId === selectedMuscleId)
+      : exercise.muscles.find((m) => m.muscleId === selectedMuscleId)
+    : null;
+  const selectedStretch = selectedMuscleId
+    ? liveStretches.find((s) => s.muscleId === selectedMuscleId)
     : null;
 
   return (
@@ -140,14 +152,30 @@ export function Viewport3D() {
             }`}
           >
             <EyeOff className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">隐藏未参与肌群</span>
-            <span className="sm:hidden">仅发力</span>
+            <span className="hidden sm:inline">
+              {analysisViewMode === 'stretch' ? '仅显著应变' : '隐藏未参与肌群'}
+            </span>
+            <span className="sm:hidden">仅高亮</span>
           </button>
         </div>
       </div>
 
+      {/* Stretch View Color Legend Badge */}
+      {analysisViewMode === 'stretch' && !selectedMuscle && (
+        <div className="absolute top-16 left-3 glass-hud rounded-lg px-2.5 py-1.5 flex items-center gap-3 text-[11px] text-slate-200 z-10">
+          <span className="flex items-center gap-1.5">
+            <i className="w-2 h-2 rounded-full bg-sky-400 inline-block" />
+            <span>被拉伸 (&gt;+6%)</span>
+          </span>
+          <span className="flex items-center gap-1.5">
+            <i className="w-2 h-2 rounded-full bg-orange-500 inline-block" />
+            <span>处于缩短位 (&lt;-6%)</span>
+          </span>
+        </div>
+      )}
+
       {/* Superficial Peel Active Indicator */}
-      {peelSuperficial && !selectedMuscle && (
+      {peelSuperficial && !selectedMuscle && analysisViewMode !== 'stretch' && (
         <div className="absolute top-16 left-3 glass-hud rounded-lg px-2.5 py-1 flex items-center gap-1.5 text-[11px] text-sky-300 z-10">
           <Layers className="w-3.5 h-3.5 shrink-0" />
           <span>表层已剥离（可直接点选深层肌群）</span>
@@ -200,7 +228,29 @@ export function Viewport3D() {
           </div>
 
           <div className="mt-2">
-            {selectedActivation ? (
+            {analysisViewMode === 'stretch' && selectedStretch ? (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                  selectedStretch.status === 'stretched'
+                    ? 'bg-sky-500/20 text-sky-300'
+                    : selectedStretch.status === 'shortened'
+                      ? 'bg-orange-500/20 text-orange-300'
+                      : 'bg-slate-800 text-slate-400'
+                }`}
+              >
+                <span>
+                  {selectedStretch.status === 'stretched'
+                    ? '被拉伸'
+                    : selectedStretch.status === 'shortened'
+                      ? '处于缩短位'
+                      : '近中立位'}
+                </span>
+                <span className="font-mono">
+                  {selectedStretch.strain >= 0 ? '+' : ''}
+                  {Math.round(selectedStretch.strain * 100)}%
+                </span>
+              </span>
+            ) : selectedActivation ? (
               <span
                 className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold ${ROLE_SPECS[selectedActivation.role].badgeBgClass} ${ROLE_SPECS[selectedActivation.role].badgeTextClass}`}
               >
@@ -209,7 +259,7 @@ export function Viewport3D() {
               </span>
             ) : (
               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-800 text-slate-400">
-                本动作未主导参与
+                当前姿态未主导发力
               </span>
             )}
           </div>

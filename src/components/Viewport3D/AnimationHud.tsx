@@ -1,4 +1,4 @@
-import { Pause, Play } from 'lucide-react';
+import { Anchor, FlipHorizontal2, Pause, Play, RotateCcw } from 'lucide-react';
 import { getExerciseById, getPhaseAtProgress } from '../../data/catalog';
 import { useAppStore } from '../../store/useAppStore';
 import type { PlaybackSpeed } from '../../types/anatomy';
@@ -6,14 +6,89 @@ import type { PlaybackSpeed } from '../../types/anatomy';
 const SPEED_OPTIONS: PlaybackSpeed[] = [0.35, 0.7, 1];
 
 export function AnimationHud() {
+  const appMode = useAppStore((s) => s.appMode);
   const currentExerciseId = useAppStore((s) => s.currentExerciseId);
   const isPlaying = useAppStore((s) => s.isPlaying);
   const speed = useAppStore((s) => s.speed);
   const phase = useAppStore((s) => s.phase);
+  const mirrorMode = useAppStore((s) => s.freePose.mirrorMode);
+  const pinFeet = useAppStore((s) => s.freePose.pinFeet);
+  const activeDragHandle = useAppStore((s) => s.activeDragHandle);
 
   const togglePlaying = useAppStore((s) => s.togglePlaying);
   const setSpeed = useAppStore((s) => s.setSpeed);
   const setPhase = useAppStore((s) => s.setPhase);
+  const setMirrorMode = useAppStore((s) => s.setMirrorMode);
+  const setPinFeet = useAppStore((s) => s.setPinFeet);
+  const resetFreePose = useAppStore((s) => s.resetFreePose);
+
+  if (appMode === 'free_pose') {
+    const dragLabelMap: Record<string, string> = {
+      leftHand: '正在拖拽左手腕（IK 求解中）',
+      rightHand: '正在拖拽右手腕（IK 求解中）',
+      leftFoot: '正在拖拽左脚踝（IK 求解中）',
+      rightFoot: '正在拖拽右脚踝（IK 求解中）',
+      hips: '正在拖拽骨盆重心（双腿自动下蹲/站起）',
+      force_arrow: '正在拖拽 3D 阻力方向箭头（τ = r × F 实时推导中）',
+    };
+
+    return (
+      <div className="absolute bottom-3 left-3 right-3 glass-hud rounded-2xl px-3.5 sm:px-4 py-2.5 shadow-2xl flex items-center justify-between gap-2 flex-wrap z-10">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            id="toggle-mirror-btn"
+            type="button"
+            onClick={() => setMirrorMode(!mirrorMode)}
+            aria-pressed={mirrorMode}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${
+              mirrorMode
+                ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
+                : 'bg-slate-900/80 border-slate-700/80 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <FlipHorizontal2 className="w-3.5 h-3.5" />
+            <span>{mirrorMode ? '左右对称镜像：开' : '单侧独立拖拽'}</span>
+          </button>
+
+          <button
+            id="toggle-pin-feet-btn"
+            type="button"
+            onClick={() => setPinFeet(!pinFeet)}
+            aria-pressed={pinFeet}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${
+              pinFeet
+                ? 'bg-violet-500/20 border-violet-400/50 text-violet-200'
+                : 'bg-slate-900/80 border-slate-700/80 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Anchor className="w-3.5 h-3.5" />
+            <span>{pinFeet ? '双脚贴地锁定：开' : '双脚自由抬起'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={resetFreePose}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-900/80 border border-slate-700/80 text-slate-300 hover:text-white hover:border-slate-600 transition"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>重置</span>
+          </button>
+        </div>
+
+        <div className="text-[11px] text-slate-300 flex items-center gap-2">
+          {activeDragHandle ? (
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 font-medium">
+              {dragLabelMap[activeDragHandle]}
+            </span>
+          ) : (
+            <span className="text-slate-400 hidden sm:inline">
+              蓝球=双手 · 紫球=双脚 · 橙球=骨盆 · 红箭头=外力方向
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   const exercise = getExerciseById(currentExerciseId);
   const currentPhase = getPhaseAtProgress(exercise, phase);
