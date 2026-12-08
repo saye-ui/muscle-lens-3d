@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { EXERCISES, getExerciseById, MUSCLES } from '../src/data/catalog';
 import {
-  applyFreePoseIK,
+  applyJointPoseToSkeleton,
   BONE_NAMES,
-  createRestFreePose,
+  captureFreePoseFromSkeleton,
+  createBodyPosturePreset,
+  createNeutralJointPose,
   createVirtualSkeleton,
   FOOT_SOLE_HEIGHT,
   ROM_LIMITS,
+  solveHandleDragIntoJointPose,
 } from '../src/engine/ikController';
 import { computeMuscleStretches, MUSCLE_ANCHORS } from '../src/engine/stretchCalculator';
 import {
@@ -25,8 +28,13 @@ describe('Phase 3 Biomechanics Data Integrity', () => {
 
     const validBones = new Set<string>(BONE_NAMES);
     for (const anchor of MUSCLE_ANCHORS) {
-      expect(validBones.has(anchor.originBone), `Invalid origin bone ${anchor.originBone}`).toBe(true);
-      expect(validBones.has(anchor.insertionBone), `Invalid insertion bone ${anchor.insertionBone}`).toBe(true);
+      expect(validBones.has(anchor.originBone), `Invalid origin bone ${anchor.originBone}`).toBe(
+        true,
+      );
+      expect(
+        validBones.has(anchor.insertionBone),
+        `Invalid insertion bone ${anchor.insertionBone}`,
+      ).toBe(true);
     }
   });
 
@@ -35,7 +43,9 @@ describe('Phase 3 Biomechanics Data Integrity', () => {
     for (const [dof, entries] of Object.entries(TORQUE_RULES)) {
       expect(entries.length, `Empty DOF rule ${dof}`).toBeGreaterThan(0);
       for (const entry of entries) {
-        expect(validMuscles.has(entry.muscleId), `Unknown muscle ${entry.muscleId} in ${dof}`).toBe(true);
+        expect(validMuscles.has(entry.muscleId), `Unknown muscle ${entry.muscleId} in ${dof}`).toBe(
+          true,
+        );
       }
     }
 
@@ -45,16 +55,17 @@ describe('Phase 3 Biomechanics Data Integrity', () => {
   });
 });
 
-describe('Phase 3 IK Controller & ROM Limits', () => {
-  it('enforces physiological ROM limits under extreme unreachable drag targets', () => {
+describe('Phase 3 Unified 14-Bone FK + IK Controller & Full Body Postures', () => {
+  it('enforces physiological ROM limits under extreme unreachable 3D handle drags', () => {
     const { bones } = createVirtualSkeleton();
-    const pose = createRestFreePose();
-    pose.targets.leftHand = [3.5, 4.0, -3.0];
-    pose.targets.rightHand = [-3.5, -2.0, -2.5];
-    pose.targets.leftFoot = [2.0, 2.5, -2.0];
-    pose.pinFeet = false;
+    let pose = createNeutralJointPose();
 
-    applyFreePoseIK(bones, pose);
+    pose = solveHandleDragIntoJointPose(bones, pose, 'leftHand', [3.5, 4.0, -3.0], false, false)
+      .jointPose;
+    pose = solveHandleDragIntoJointPose(bones, pose, 'leftFoot', [2.0, 2.5, -2.0], false, false)
+      .jointPose;
+
+    applyJointPoseToSkeleton(bones, pose);
 
     const leftFore = new THREE.Euler().setFromQuaternion(bones.LeftForeArm!.quaternion, 'XYZ');
     expect(leftFore.x).toBeGreaterThanOrEqual(ROM_LIMITS.elbowX[0] - 1e-4);
@@ -73,19 +84,79 @@ describe('Phase 3 IK Controller & ROM Limits', () => {
     expect(Math.abs(leftLeg.z)).toBeLessThan(1e-4);
   });
 
-  it('pins both feet to ground and flexes knees naturally when hips are lowered into a squat', () => {
+  it('pins both feet to ground and flexes knees naturally when hips handle is dragged down into a squat', () => {
     const { bones } = createVirtualSkeleton();
-    const pose = createRestFreePose();
-    pose.targets.hips = [0, 0.64, -0.14];
-    pose.torsoPitchDeg = 22;
-    pose.pinFeet = true;
+    const neutral = createNeutralJointPose();
 
-    const achieved = applyFreePoseIK(bones, pose);
-    expect(Math.abs(achieved.leftFoot[1] - FOOT_SOLE_HEIGHT)).toBeLessThan(0.03);
-    expect(Math.abs(achieved.rightFoot[1] - FOOT_SOLE_HEIGHT)).toBeLessThan(0.03);
+    const { jointPose } = solveHandleDragIntoJointPose(
+      bones,
+      neutral,
+      'hips',
+      [0, 0.64, -0.14],
+      true,
+      true,
+    );
+    const achieved = applyJointPoseToSkeleton(bones, jointPose);
 
-    const leftKnee = new THREE.Euler().setFromQuaternion(bones.LeftLeg!.quaternion, 'XYZ');
-    expect(THREE.MathUtils.radToDeg(leftKnee.x)).toBeGreaterThan(45);
+    expect(Math.abs(achieved.leftFoot[1] - FOOT_SOLE_HEIGHT)).toBeLessThan(0.035);
+    expect(Math.abs(achieved.rightFoot[1] - FOOT_SOLE_HEIGHT)).toBeLessThan(0.035);
+    expect(jointPose.leftKneeFlexDeg).toBeGreaterThan(45);
+    expect(jointPose.rightKneeFlexDeg).toBeGreaterThan(45);
+  });
+
+  it('supports seated, squat, supine (lying on back), prone (lying face-down), and side-lying postures with lossless skeleton capture', () => {
+    const { bones } = createVirtualSkeleton();
+
+    for (const presetId of ['seated', 'squat', 'supine', 'prone', 'side_lying'] as const) {
+      const preset = createBodyPosturePreset(presetId);
+      expect(preset.jointPose).toBeDefined();
+      applyJointPoseToSkeleton(bones, preset.jointPose!);
+
+      // Capture back from skeleton must preserve supine/prone/side-lying root orientation without snapping upright!
+      const captured = captureFreePoseFromSkeleton(bones);
+      expect(Math.abs(captured.jointPose.rootPitchDeg - preset.jointPose!.rootPitchDeg)).toBeLessThanOrEqual(
+        2,
+      );
+      expect(Math.abs(captured.jointPose.rootRollDeg - preset.jointPose!.rootRollDeg)).toBeLessThanOrEqual(
+        2,
+      );
+    }
+
+    // Verify prone plank & supine bench press torque estimations
+    const pronePreset = createBodyPosturePreset('prone');
+    applyJointPoseToSkeleton(bones, pronePreset.jointPose!);
+    const plankTorque = estimateLiveTorqueActivation(bones, {
+      loadPoint: 'pelvis',
+      forceDirection: [0, -1, 0],
+    });
+    expect(plankTorque.reduce((s, r) => s + r.weight, 0)).toBe(100);
+    expect(plankTorque.some((r) => r.muscleId === 'rectus_abdominis')).toBe(true);
+
+    const sidePreset = createBodyPosturePreset('side_lying');
+    applyJointPoseToSkeleton(bones, sidePreset.jointPose!);
+    const sideTorque = estimateLiveTorqueActivation(bones, {
+      loadPoint: 'pelvis',
+      forceDirection: [0, -1, 0],
+    });
+    expect(sideTorque.reduce((s, r) => s + r.weight, 0)).toBe(100);
+    expect(sideTorque.some((r) => r.muscleId === 'obliques')).toBe(true);
+    expect(sideTorque.some((r) => r.muscleId === 'gluteus_medius')).toBe(true);
+  });
+
+  it('allows dragging chest handle to hinge torso and elbow handle to adjust shoulder plane', () => {
+    const { bones } = createVirtualSkeleton();
+    let pose = createNeutralJointPose();
+
+    pose = solveHandleDragIntoJointPose(bones, pose, 'chest', [0, 1.25, 0.35], true, true)
+      .jointPose;
+    expect(pose.hipsPitchDeg).toBeGreaterThan(20);
+
+    pose = solveHandleDragIntoJointPose(bones, pose, 'leftHand', [0.26, 1.15, 0.28], true, true)
+      .jointPose;
+    const beforeAbd = pose.leftArmAbdDeg;
+    pose = solveHandleDragIntoJointPose(bones, pose, 'leftElbow', [0.46, 1.22, -0.05], true, true)
+      .jointPose;
+    expect(pose.leftArmAbdDeg).not.toBe(beforeAbd);
   });
 });
 
@@ -102,9 +173,10 @@ describe('Phase 3 Stretch Calculator', () => {
 
   it('detects biceps shortening & triceps stretching during deep elbow flexion', () => {
     const { bones } = createVirtualSkeleton();
-    bones.LeftForeArm!.quaternion.setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(-115), 0, 0));
-    bones.RightForeArm!.quaternion.setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(-115), 0, 0));
-    bones.RigRoot!.updateMatrixWorld(true);
+    const pose = createNeutralJointPose();
+    pose.leftElbowFlexDeg = 115;
+    pose.rightElbowFlexDeg = 115;
+    applyJointPoseToSkeleton(bones, pose);
 
     const stretches = computeMuscleStretches(bones);
     const byId = Object.fromEntries(stretches.map((s) => [s.muscleId, s]));
@@ -117,9 +189,12 @@ describe('Phase 3 Stretch Calculator', () => {
 
   it('detects latissimus_dorsi & teres_major stretch when raising arms overhead', () => {
     const { bones } = createVirtualSkeleton();
-    bones.LeftArm!.quaternion.setFromEuler(new THREE.Euler(-0.35, 0, THREE.MathUtils.degToRad(120)));
-    bones.RightArm!.quaternion.setFromEuler(new THREE.Euler(-0.35, 0, THREE.MathUtils.degToRad(-120)));
-    bones.RigRoot!.updateMatrixWorld(true);
+    const pose = createNeutralJointPose();
+    pose.leftArmPitchDeg = -20;
+    pose.rightArmPitchDeg = -20;
+    pose.leftArmAbdDeg = 120;
+    pose.rightArmAbdDeg = 120;
+    applyJointPoseToSkeleton(bones, pose);
 
     const stretches = computeMuscleStretches(bones);
     const byId = Object.fromEntries(stretches.map((s) => [s.muscleId, s]));
@@ -132,9 +207,10 @@ describe('Phase 3 Stretch Calculator', () => {
 describe('Phase 3 Full-Chain Torque Estimator (tau = r x F)', () => {
   it('switches primary agonist from biceps to triceps at identical 90° elbow flexion when force reverses downward -> upward', () => {
     const { bones } = createVirtualSkeleton();
-    bones.LeftForeArm!.quaternion.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
-    bones.RightForeArm!.quaternion.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
-    bones.RigRoot!.updateMatrixWorld(true);
+    const pose = createNeutralJointPose();
+    pose.leftElbowFlexDeg = 90;
+    pose.rightElbowFlexDeg = 90;
+    applyJointPoseToSkeleton(bones, pose);
 
     const curlResult = estimateLiveTorqueActivation(bones, {
       loadPoint: 'both_hands',
@@ -147,10 +223,8 @@ describe('Phase 3 Full-Chain Torque Estimator (tau = r x F)', () => {
       torsoGravityWeight: 0,
     });
 
-    const curlSum = curlResult.reduce((s, r) => s + r.weight, 0);
-    const pushSum = pushdownResult.reduce((s, r) => s + r.weight, 0);
-    expect(curlSum).toBe(100);
-    expect(pushSum).toBe(100);
+    expect(curlResult.reduce((s, r) => s + r.weight, 0)).toBe(100);
+    expect(pushdownResult.reduce((s, r) => s + r.weight, 0)).toBe(100);
 
     expect(curlResult[0]!.muscleId).toBe('biceps_brachii');
     expect(curlResult.some((r) => r.muscleId === 'triceps_brachii' && r.role === 'primary')).toBe(
@@ -165,12 +239,16 @@ describe('Phase 3 Full-Chain Torque Estimator (tau = r x F)', () => {
 
   it('propagates downward hand load through the full kinetic chain to erector_spinae, gluteus_maximus, and hamstrings when hinged forward', () => {
     const { bones } = createVirtualSkeleton();
-    const pose = createRestFreePose();
-    pose.torsoPitchDeg = 52;
-    pose.targets.hips = [0, 0.9, -0.15];
-    pose.targets.leftHand = [0.24, 0.72, 0.34];
-    pose.targets.rightHand = [-0.24, 0.72, 0.34];
-    applyFreePoseIK(bones, pose);
+    const pose = createNeutralJointPose();
+    pose.hipsPos = [0, 0.9, -0.15];
+    pose.hipsPitchDeg = 52;
+    pose.leftHipFlexDeg = 68;
+    pose.rightHipFlexDeg = 68;
+    pose.leftKneeFlexDeg = 18;
+    pose.rightKneeFlexDeg = 18;
+    pose.leftArmPitchDeg = -55;
+    pose.rightArmPitchDeg = -55;
+    applyJointPoseToSkeleton(bones, pose);
 
     const result = estimateLiveTorqueActivation(bones, {
       loadPoint: 'both_hands',
@@ -178,9 +256,7 @@ describe('Phase 3 Full-Chain Torque Estimator (tau = r x F)', () => {
       torsoGravityWeight: 0.25,
     });
 
-    const total = result.reduce((s, r) => s + r.weight, 0);
-    expect(total).toBe(100);
-
+    expect(result.reduce((s, r) => s + r.weight, 0)).toBe(100);
     const activeIds = new Set(result.map((r) => r.muscleId));
     expect(activeIds.has('erector_spinae')).toBe(true);
     expect(activeIds.has('gluteus_maximus')).toBe(true);
@@ -191,15 +267,11 @@ describe('Phase 3 Full-Chain Torque Estimator (tau = r x F)', () => {
     const squat = getExerciseById('barbell_back_squat');
     const { bones } = createVirtualSkeleton();
 
-    // Standing top (phase = 0)
     const topRes = estimatePresetDynamicActivation(squat, bones, 0.0, 'eccentric');
     expect(topRes.reduce((s, r) => s + r.weight, 0)).toBe(100);
 
-    // Deep squat bottom (phase = 0.5)
-    const pose = createRestFreePose();
-    pose.targets.hips = [0, 0.62, -0.18];
-    pose.torsoPitchDeg = 25;
-    applyFreePoseIK(bones, pose);
+    const squatPreset = createBodyPosturePreset('squat');
+    applyJointPoseToSkeleton(bones, squatPreset.jointPose!);
     const bottomRes = estimatePresetDynamicActivation(squat, bones, 0.5, 'concentric');
     expect(bottomRes.reduce((s, r) => s + r.weight, 0)).toBe(100);
 

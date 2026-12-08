@@ -7,16 +7,25 @@ import {
   MUSCLE_BY_ID,
 } from '../data/catalog';
 import {
+  clampJointPose,
+  createBodyPosturePreset,
+  createNeutralJointPose,
   createRestFreePose,
-  FOOT_SOLE_HEIGHT,
+  createVirtualSkeleton,
+  groundJointPoseToFloor,
+  JOINT_DEG_LIMITS,
   ROM_LIMITS,
+  solveHandleDragIntoJointPose,
 } from '../engine/ikController';
 import type {
   AnalysisViewMode,
   AppMode,
+  BodyPosturePreset,
   CameraPreset,
   FreePoseConfig,
   IkHandleId,
+  JointAngleKey,
+  JointPoseAngles,
   LiveMuscleActivation,
   LiveMuscleStretch,
   LoadPointId,
@@ -28,6 +37,27 @@ import type {
 } from '../types/anatomy';
 
 export type DragTargetId = IkHandleId | 'force_arrow' | null;
+
+const MIRROR_ANGLE_PAIR: Partial<Record<JointAngleKey, JointAngleKey>> = {
+  leftArmPitchDeg: 'rightArmPitchDeg',
+  rightArmPitchDeg: 'leftArmPitchDeg',
+  leftArmYawDeg: 'rightArmYawDeg',
+  rightArmYawDeg: 'leftArmYawDeg',
+  leftArmAbdDeg: 'rightArmAbdDeg',
+  rightArmAbdDeg: 'leftArmAbdDeg',
+  leftElbowFlexDeg: 'rightElbowFlexDeg',
+  rightElbowFlexDeg: 'leftElbowFlexDeg',
+  leftHipFlexDeg: 'rightHipFlexDeg',
+  rightHipFlexDeg: 'leftHipFlexDeg',
+  leftHipYawDeg: 'rightHipYawDeg',
+  rightHipYawDeg: 'leftHipYawDeg',
+  leftHipAbdDeg: 'rightHipAbdDeg',
+  rightHipAbdDeg: 'leftHipAbdDeg',
+  leftKneeFlexDeg: 'rightKneeFlexDeg',
+  rightKneeFlexDeg: 'leftKneeFlexDeg',
+  leftAnkleDeg: 'rightAnkleDeg',
+  rightAnkleDeg: 'leftAnkleDeg',
+};
 
 interface AppState {
   // Core Mode & Analysis Views (Iteration 3)
@@ -58,7 +88,7 @@ interface AppState {
   cameraPreset: CameraPreset;
   cameraRequestNonce: number;
 
-  // Free Pose IK & External Load State
+  // Free Pose IK/FK & External Load State
   freePose: FreePoseConfig;
   activeDragHandle: DragTargetId;
   poseImportNonce: number;
@@ -95,13 +125,19 @@ interface AppState {
   setCameraPreset: (preset: CameraPreset) => void;
   setValidationReport: (report: MeshValidationReport) => void;
 
-  // Free Pose IK & Load Actions
-  updateIkTarget: (handleId: IkHandleId, position: Vec3Tuple) => void;
+  // Free Pose Unified FK + IK Actions
+  commitSolvedPose: (jointPose: JointPoseAngles, pinFeet?: boolean) => void;
+  dragIkHandleHeadless: (handleId: IkHandleId, position: Vec3Tuple) => void;
   applyFreePoseSnapshot: (pose: FreePoseConfig) => void;
-  setTorsoPitchDeg: (deg: number) => void;
-  setSpineFlexDeg: (deg: number) => void;
+  setJointAngle: (key: JointAngleKey, deg: number) => void;
+  nudgeJointAngle: (key: JointAngleKey, deltaDeg: number) => void;
+  setHipsHeight: (y: number) => void;
+  setRootHeight: (y: number) => void;
+  applyBodyPosturePreset: (posture: BodyPosturePreset) => void;
+  autoGroundFreePose: () => void;
   setMirrorMode: (mirror: boolean) => void;
   setPinFeet: (pin: boolean) => void;
+  setShowMidLimbHandles: (show: boolean) => void;
   setLoadPoint: (point: LoadPointId) => void;
   setForceDirection: (dir: Vec3Tuple) => void;
   resetFreePose: () => void;
@@ -320,86 +356,116 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setValidationReport: (report) => set({ validationReport: report }),
 
-  updateIkTarget: (handleId, position) =>
+  commitSolvedPose: (jointPose, pinFeet) =>
+    set((state) => ({
+      freePose: {
+        ...state.freePose,
+        jointPose: clampJointPose(jointPose),
+        pinFeet: pinFeet ?? state.freePose.pinFeet,
+      },
+    })),
+
+  dragIkHandleHeadless: (handleId, position) => {
+    const { freePose } = get();
+    const { bones } = createVirtualSkeleton();
+    const solved = solveHandleDragIntoJointPose(
+      bones,
+      freePose.jointPose,
+      handleId,
+      position,
+      freePose.mirrorMode,
+      freePose.pinFeet,
+    );
+    set((state) => ({
+      freePose: {
+        ...state.freePose,
+        jointPose: solved.jointPose,
+        pinFeet: solved.pinFeet,
+      },
+    }));
+  },
+
+  applyFreePoseSnapshot: (pose) => set({ freePose: pose }),
+
+  setJointAngle: (key, deg) =>
     set((state) => {
-      const nextTargets = { ...state.freePose.targets };
-      let nextPinFeet = state.freePose.pinFeet;
-
-      if (handleId === 'hips') {
-        const clampedHips: Vec3Tuple = [
-          clamp(position[0], ROM_LIMITS.hipsPosX[0], ROM_LIMITS.hipsPosX[1]),
-          clamp(position[1], ROM_LIMITS.hipsPosY[0], ROM_LIMITS.hipsPosY[1]),
-          clamp(position[2], ROM_LIMITS.hipsPosZ[0], ROM_LIMITS.hipsPosZ[1]),
-        ];
-        const dx = clampedHips[0] - state.freePose.targets.hips[0];
-        const dy = clampedHips[1] - state.freePose.targets.hips[1];
-        const dz = clampedHips[2] - state.freePose.targets.hips[2];
-        nextTargets.hips = clampedHips;
-        // Translate hands along with pelvis so lowering into a squat doesn't leave arms pinned overhead
-        nextTargets.leftHand = [
-          nextTargets.leftHand[0] + dx,
-          nextTargets.leftHand[1] + dy,
-          nextTargets.leftHand[2] + dz,
-        ];
-        nextTargets.rightHand = [
-          nextTargets.rightHand[0] + dx,
-          nextTargets.rightHand[1] + dy,
-          nextTargets.rightHand[2] + dz,
-        ];
-      } else {
-        const isFoot = handleId === 'leftFoot' || handleId === 'rightFoot';
-        const clampedPos: Vec3Tuple = [
-          clamp(position[0], -1.1, 1.1),
-          clamp(position[1], isFoot ? FOOT_SOLE_HEIGHT : 0.12, 2.25),
-          clamp(position[2], -0.95, 1.1),
-        ];
-
-        if (isFoot && clampedPos[1] > FOOT_SOLE_HEIGHT + 0.03) {
-          nextPinFeet = false;
-        }
-
-        nextTargets[handleId] = clampedPos;
-
-        if (state.freePose.mirrorMode) {
-          const mirrorMap: Partial<Record<IkHandleId, IkHandleId>> = {
-            leftHand: 'rightHand',
-            rightHand: 'leftHand',
-            leftFoot: 'rightFoot',
-            rightFoot: 'leftFoot',
-          };
-          const counterpart = mirrorMap[handleId];
-          if (counterpart) {
-            nextTargets[counterpart] = [-clampedPos[0], clampedPos[1], clampedPos[2]];
-          }
+      const [min, max] = JOINT_DEG_LIMITS[key];
+      const clampedDeg = clamp(deg, min, max);
+      const nextPose: JointPoseAngles = {
+        ...state.freePose.jointPose,
+        [key]: clampedDeg,
+      };
+      if (state.freePose.mirrorMode) {
+        const pair = MIRROR_ANGLE_PAIR[key];
+        if (pair) {
+          nextPose[pair] = clampedDeg;
         }
       }
-
       return {
         freePose: {
           ...state.freePose,
-          pinFeet: nextPinFeet,
-          targets: nextTargets,
+          jointPose: nextPose,
         },
       };
     }),
 
-  applyFreePoseSnapshot: (pose) => set({ freePose: pose }),
+  nudgeJointAngle: (key, deltaDeg) => {
+    const current = get().freePose.jointPose[key];
+    get().setJointAngle(key, Math.round(current + deltaDeg));
+  },
 
-  setTorsoPitchDeg: (deg) =>
+  setHipsHeight: (y) =>
     set((state) => ({
       freePose: {
         ...state.freePose,
-        torsoPitchDeg: clamp(deg, ROM_LIMITS.torsoPitchDeg[0], ROM_LIMITS.torsoPitchDeg[1]),
+        jointPose: {
+          ...state.freePose.jointPose,
+          hipsPos: [
+            state.freePose.jointPose.hipsPos[0],
+            clamp(y, ROM_LIMITS.hipsPosY[0], ROM_LIMITS.hipsPosY[1]),
+            state.freePose.jointPose.hipsPos[2],
+          ],
+        },
       },
     })),
 
-  setSpineFlexDeg: (deg) =>
+  setRootHeight: (y) =>
     set((state) => ({
       freePose: {
         ...state.freePose,
-        spineFlexDeg: clamp(deg, ROM_LIMITS.spineFlexDeg[0], ROM_LIMITS.spineFlexDeg[1]),
+        jointPose: {
+          ...state.freePose.jointPose,
+          rootPos: [
+            state.freePose.jointPose.rootPos[0],
+            clamp(y, ROM_LIMITS.rootPosY[0], ROM_LIMITS.rootPosY[1]),
+            state.freePose.jointPose.rootPos[2],
+          ],
+        },
       },
     })),
+
+  applyBodyPosturePreset: (posture) => {
+    const preset = createBodyPosturePreset(posture);
+    set((state) => ({
+      freePose: {
+        ...state.freePose,
+        ...preset,
+        jointPose: preset.jointPose ?? state.freePose.jointPose,
+      },
+    }));
+  },
+
+  autoGroundFreePose: () => {
+    const { freePose } = get();
+    const { bones } = createVirtualSkeleton();
+    const grounded = groundJointPoseToFloor(bones, freePose.jointPose);
+    set((state) => ({
+      freePose: {
+        ...state.freePose,
+        jointPose: grounded,
+      },
+    }));
+  },
 
   setMirrorMode: (mirrorMode) =>
     set((state) => ({
@@ -407,28 +473,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     })),
 
   setPinFeet: (pinFeet) =>
-    set((state) => {
-      const nextTargets = { ...state.freePose.targets };
-      if (pinFeet) {
-        nextTargets.leftFoot = [
-          nextTargets.leftFoot[0],
-          FOOT_SOLE_HEIGHT,
-          nextTargets.leftFoot[2],
-        ];
-        nextTargets.rightFoot = [
-          nextTargets.rightFoot[0],
-          FOOT_SOLE_HEIGHT,
-          nextTargets.rightFoot[2],
-        ];
-      }
-      return {
-        freePose: {
-          ...state.freePose,
-          pinFeet,
-          targets: nextTargets,
-        },
-      };
-    }),
+    set((state) => ({
+      freePose: { ...state.freePose, pinFeet },
+    })),
+
+  setShowMidLimbHandles: (showMidLimbHandles) =>
+    set((state) => ({
+      freePose: { ...state.freePose, showMidLimbHandles },
+    })),
 
   setLoadPoint: (loadPoint) =>
     set((state) => ({
@@ -446,10 +498,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   resetFreePose: () =>
     set((state) => ({
       freePose: {
-        ...createRestFreePose(),
-        mirrorMode: state.freePose.mirrorMode,
-        loadPoint: state.freePose.loadPoint,
-        forceDirection: state.freePose.forceDirection,
+        ...state.freePose,
+        jointPose: createNeutralJointPose(),
+        pinFeet: true,
       },
     })),
 

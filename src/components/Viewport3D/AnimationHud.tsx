@@ -1,4 +1,4 @@
-import { Anchor, FlipHorizontal2, Pause, Play, RotateCcw } from 'lucide-react';
+import { Anchor, CircleDot, FlipHorizontal2, Pause, Play, RotateCcw } from 'lucide-react';
 import { getExerciseById, getPhaseAtProgress } from '../../data/catalog';
 import { useAppStore } from '../../store/useAppStore';
 import type { PlaybackSpeed } from '../../types/anatomy';
@@ -13,6 +13,7 @@ export function AnimationHud() {
   const phase = useAppStore((s) => s.phase);
   const mirrorMode = useAppStore((s) => s.freePose.mirrorMode);
   const pinFeet = useAppStore((s) => s.freePose.pinFeet);
+  const showMidLimbHandles = useAppStore((s) => s.freePose.showMidLimbHandles);
   const activeDragHandle = useAppStore((s) => s.activeDragHandle);
 
   const togglePlaying = useAppStore((s) => s.togglePlaying);
@@ -20,21 +21,27 @@ export function AnimationHud() {
   const setPhase = useAppStore((s) => s.setPhase);
   const setMirrorMode = useAppStore((s) => s.setMirrorMode);
   const setPinFeet = useAppStore((s) => s.setPinFeet);
+  const setShowMidLimbHandles = useAppStore((s) => s.setShowMidLimbHandles);
   const resetFreePose = useAppStore((s) => s.resetFreePose);
 
   if (appMode === 'free_pose') {
     const dragLabelMap: Record<string, string> = {
-      leftHand: '正在拖拽左手腕（IK 求解中）',
-      rightHand: '正在拖拽右手腕（IK 求解中）',
-      leftFoot: '正在拖拽左脚踝（IK 求解中）',
-      rightFoot: '正在拖拽右脚踝（IK 求解中）',
-      hips: '正在拖拽骨盆重心（双腿自动下蹲/站起）',
-      force_arrow: '正在拖拽 3D 阻力方向箭头（τ = r × F 实时推导中）',
+      leftHand: '拖拽左手腕（IK 求解中）',
+      rightHand: '拖拽右手腕（IK 求解中）',
+      leftFoot: '拖拽左脚踝（IK 求解中）',
+      rightFoot: '拖拽右脚踝（IK 求解中）',
+      hips: '拖拽骨盆重心（联动下蹲/位移）',
+      chest: '拖拽胸廓（调节躯干前倾与侧屈）',
+      leftElbow: '拖拽左肘（调节手肘外展/内收平面）',
+      rightElbow: '拖拽右肘（调节手肘外展/内收平面）',
+      leftKnee: '拖拽左膝（调节膝关节外展/力线）',
+      rightKnee: '拖拽右膝（调节膝关节外展/力线）',
+      force_arrow: '拖拽 3D 阻力方向箭头（τ = r × F 实时推导中）',
     };
 
     return (
       <div className="absolute bottom-3 left-3 right-3 glass-hud rounded-2xl px-3.5 sm:px-4 py-2.5 shadow-2xl flex items-center justify-between gap-2 flex-wrap z-10">
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <button
             id="toggle-mirror-btn"
             type="button"
@@ -47,7 +54,7 @@ export function AnimationHud() {
             }`}
           >
             <FlipHorizontal2 className="w-3.5 h-3.5" />
-            <span>{mirrorMode ? '左右对称镜像：开' : '单侧独立拖拽'}</span>
+            <span>{mirrorMode ? '对称镜像：开' : '单侧独立'}</span>
           </button>
 
           <button
@@ -62,7 +69,23 @@ export function AnimationHud() {
             }`}
           >
             <Anchor className="w-3.5 h-3.5" />
-            <span>{pinFeet ? '双脚贴地锁定：开' : '双脚自由抬起'}</span>
+            <span>{pinFeet ? '双脚贴地：开' : '双脚自由'}</span>
+          </button>
+
+          <button
+            id="toggle-mid-limb-handles-btn"
+            type="button"
+            onClick={() => setShowMidLimbHandles(!showMidLimbHandles)}
+            aria-pressed={showMidLimbHandles}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${
+              showMidLimbHandles
+                ? 'bg-teal-500/20 border-teal-400/50 text-teal-200'
+                : 'bg-slate-900/80 border-slate-700/80 text-slate-400 hover:text-slate-200'
+            }`}
+            title="显示或隐藏双肘/双膝中段方向调节球"
+          >
+            <CircleDot className="w-3.5 h-3.5" />
+            <span>肘/膝控制球</span>
           </button>
 
           <button
@@ -81,8 +104,8 @@ export function AnimationHud() {
               {dragLabelMap[activeDragHandle]}
             </span>
           ) : (
-            <span className="text-slate-400 hidden sm:inline">
-              蓝球=双手 · 紫球=双脚 · 橙球=骨盆 · 红箭头=外力方向
+            <span className="text-slate-400 hidden xl:inline">
+              蓝=手 · 绿=胸躯干 · 青/靛=肘膝 · 紫=脚 · 橙=骨盆 · 红箭头=外力
             </span>
           )}
         </div>

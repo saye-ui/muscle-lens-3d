@@ -1,25 +1,36 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import {
+  solveHandleDragIntoJointPose,
+  type SkeletonBoneMap,
+} from '../../engine/ikController';
 import { useAppStore, type DragTargetId } from '../../store/useAppStore';
 import type { IkHandleId, Vec3Tuple } from '../../types/anatomy';
 
 interface PoseGizmosProps {
+  bonesRef: MutableRefObject<SkeletonBoneMap>;
   achievedHandlesRef: MutableRefObject<Record<IkHandleId, Vec3Tuple>>;
   loadAnchorsRef: MutableRefObject<THREE.Vector3[]>;
 }
 
-const HANDLE_SPECS: Array<{
+const CORE_HANDLE_SPECS: Array<{
   id: IkHandleId;
   color: string;
   emissive: string;
   radius: number;
+  midLimb?: boolean;
 }> = [
-  { id: 'leftHand', color: '#38bdf8', emissive: '#0284c7', radius: 0.042 },
-  { id: 'rightHand', color: '#38bdf8', emissive: '#0284c7', radius: 0.042 },
-  { id: 'leftFoot', color: '#a78bfa', emissive: '#6d28d9', radius: 0.044 },
-  { id: 'rightFoot', color: '#a78bfa', emissive: '#6d28d9', radius: 0.044 },
-  { id: 'hips', color: '#f59e0b', emissive: '#b45309', radius: 0.052 },
+  { id: 'leftHand', color: '#38bdf8', emissive: '#0284c7', radius: 0.04 },
+  { id: 'rightHand', color: '#38bdf8', emissive: '#0284c7', radius: 0.04 },
+  { id: 'leftFoot', color: '#a78bfa', emissive: '#6d28d9', radius: 0.042 },
+  { id: 'rightFoot', color: '#a78bfa', emissive: '#6d28d9', radius: 0.042 },
+  { id: 'hips', color: '#f59e0b', emissive: '#b45309', radius: 0.05 },
+  { id: 'chest', color: '#34d399', emissive: '#059669', radius: 0.044 },
+  { id: 'leftElbow', color: '#2dd4bf', emissive: '#0f766e', radius: 0.03, midLimb: true },
+  { id: 'rightElbow', color: '#2dd4bf', emissive: '#0f766e', radius: 0.03, midLimb: true },
+  { id: 'leftKnee', color: '#818cf8', emissive: '#4338ca', radius: 0.032, midLimb: true },
+  { id: 'rightKnee', color: '#818cf8', emissive: '#4338ca', radius: 0.032, midLimb: true },
 ];
 
 const ARROW_SHAFT_LEN = 0.34;
@@ -27,13 +38,18 @@ const ARROW_HEAD_LEN = 0.11;
 const ARROW_TOTAL_LEN = ARROW_SHAFT_LEN + ARROW_HEAD_LEN;
 const UP_VEC = new THREE.Vector3(0, 1, 0);
 
-export function PoseGizmos({ achievedHandlesRef, loadAnchorsRef }: PoseGizmosProps) {
+export function PoseGizmos({
+  bonesRef,
+  achievedHandlesRef,
+  loadAnchorsRef,
+}: PoseGizmosProps) {
   const { camera, gl } = useThree();
   const appMode = useAppStore((s) => s.appMode);
   const analysisViewMode = useAppStore((s) => s.analysisViewMode);
+  const showMidLimbHandles = useAppStore((s) => s.freePose.showMidLimbHandles);
   const activeDragHandle = useAppStore((s) => s.activeDragHandle);
   const setActiveDragHandle = useAppStore((s) => s.setActiveDragHandle);
-  const updateIkTarget = useAppStore((s) => s.updateIkTarget);
+  const commitSolvedPose = useAppStore((s) => s.commitSolvedPose);
   const setForceDirection = useAppStore((s) => s.setForceDirection);
 
   const [hoveredId, setHoveredId] = useState<DragTargetId>(null);
@@ -41,7 +57,6 @@ export function PoseGizmos({ achievedHandlesRef, loadAnchorsRef }: PoseGizmosPro
   const handleGroupRefs = useRef<Partial<Record<IkHandleId, THREE.Group | null>>>({});
   const arrowGroupRefs = useRef<Array<THREE.Group | null>>([null, null]);
 
-  // Active drag state in refs for zero-latency window pointermove
   const dragInfoRef = useRef<{
     targetId: Exclude<DragTargetId, null>;
     plane: THREE.Plane;
@@ -79,7 +94,16 @@ export function PoseGizmos({ achievedHandlesRef, loadAnchorsRef }: PoseGizmosPro
         }
       } else {
         const targetPos = hit.clone().add(drag.offset);
-        updateIkTarget(drag.targetId, [targetPos.x, targetPos.y, targetPos.z]);
+        const state = useAppStore.getState();
+        const solved = solveHandleDragIntoJointPose(
+          bonesRef.current,
+          state.freePose.jointPose,
+          drag.targetId,
+          [targetPos.x, targetPos.y, targetPos.z],
+          state.freePose.mirrorMode,
+          state.freePose.pinFeet,
+        );
+        commitSolvedPose(solved.jointPose, solved.pinFeet);
       }
     };
 
@@ -99,14 +123,13 @@ export function PoseGizmos({ achievedHandlesRef, loadAnchorsRef }: PoseGizmosPro
       window.removeEventListener('pointerup', handleWindowPointerUp);
       window.removeEventListener('pointercancel', handleWindowPointerUp);
     };
-  }, [camera, gl.domElement, setActiveDragHandle, setForceDirection, updateIkTarget]);
+  }, [bonesRef, camera, commitSolvedPose, gl.domElement, setActiveDragHandle, setForceDirection]);
 
-  // Sync 3D handle spheres & force arrow transforms at 60 FPS directly from live IK outputs
   useFrame(() => {
     if (appMode !== 'free_pose') return;
     const achieved = achievedHandlesRef.current;
 
-    for (const spec of HANDLE_SPECS) {
+    for (const spec of CORE_HANDLE_SPECS) {
       const grp = handleGroupRefs.current[spec.id];
       const pos = achieved[spec.id];
       if (grp && pos) {
@@ -137,6 +160,8 @@ export function PoseGizmos({ achievedHandlesRef, loadAnchorsRef }: PoseGizmosPro
   });
 
   if (appMode !== 'free_pose') return null;
+
+  const visibleSpecs = CORE_HANDLE_SPECS.filter((s) => !s.midLimb || showMidLimbHandles);
 
   const beginHandleDrag = (e: ThreeEvent<PointerEvent>, handleId: IkHandleId) => {
     e.stopPropagation();
@@ -182,8 +207,7 @@ export function PoseGizmos({ achievedHandlesRef, loadAnchorsRef }: PoseGizmosPro
 
   return (
     <group name="PoseGizmos">
-      {/* 5 Interactive IK Handles */}
-      {HANDLE_SPECS.map((spec) => {
+      {visibleSpecs.map((spec) => {
         const isActive = activeDragHandle === spec.id;
         const isHovered = hoveredId === spec.id;
         const color = isActive ? '#facc15' : isHovered ? '#e0f2fe' : spec.color;
@@ -197,7 +221,6 @@ export function PoseGizmos({ achievedHandlesRef, loadAnchorsRef }: PoseGizmosPro
             }}
             scale={scale}
           >
-            {/* Outer Translucent Halo Ring */}
             <mesh renderOrder={20}>
               <sphereGeometry args={[spec.radius * 1.48, 20, 20]} />
               <meshBasicMaterial
@@ -209,7 +232,6 @@ export function PoseGizmos({ achievedHandlesRef, loadAnchorsRef }: PoseGizmosPro
               />
             </mesh>
 
-            {/* Draggable Core Orb */}
             <mesh
               renderOrder={21}
               onPointerDown={(e) => beginHandleDrag(e, spec.id)}
@@ -237,7 +259,7 @@ export function PoseGizmos({ achievedHandlesRef, loadAnchorsRef }: PoseGizmosPro
         );
       })}
 
-      {/* Draggable 3D External Resistance Vector Arrows (up to 2 for bilateral loads) */}
+      {/* Draggable 3D External Resistance Vector Arrows */}
       {[0, 1].map((idx) => {
         const isArrowActive = activeDragHandle === 'force_arrow';
         const isArrowHovered = hoveredId === 'force_arrow';
@@ -252,7 +274,6 @@ export function PoseGizmos({ achievedHandlesRef, loadAnchorsRef }: PoseGizmosPro
             }}
             visible={false}
           >
-            {/* Shaft */}
             <mesh position={[0, ARROW_SHAFT_LEN * 0.5, 0]} renderOrder={22}>
               <cylinderGeometry args={[0.011, 0.011, ARROW_SHAFT_LEN, 14]} />
               <meshStandardMaterial
@@ -264,7 +285,6 @@ export function PoseGizmos({ achievedHandlesRef, loadAnchorsRef }: PoseGizmosPro
               />
             </mesh>
 
-            {/* Arrowhead Cone */}
             <mesh
               position={[0, ARROW_SHAFT_LEN + ARROW_HEAD_LEN * 0.5, 0]}
               renderOrder={23}
@@ -289,7 +309,6 @@ export function PoseGizmos({ achievedHandlesRef, loadAnchorsRef }: PoseGizmosPro
               />
             </mesh>
 
-            {/* Draggable Tip Grab Orb */}
             <mesh
               position={[0, ARROW_TOTAL_LEN + 0.015, 0]}
               renderOrder={24}

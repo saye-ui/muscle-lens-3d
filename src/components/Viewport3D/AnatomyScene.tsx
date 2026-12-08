@@ -8,9 +8,10 @@ import {
   normalizeAnimationClip,
 } from '../../engine/animationLoader';
 import {
-  applyFreePoseIK,
+  applyJointPoseToSkeleton,
   captureFreePoseFromSkeleton,
-  createRestFreePose,
+  createNeutralJointPose,
+  createVirtualSkeleton,
   indexSkeletonBones,
   type SkeletonBoneMap,
 } from '../../engine/ikController';
@@ -35,6 +36,11 @@ const MAIN_MODEL_URL = '/models/human_muscles_v1.glb';
 const BASE_CYCLES_PER_SECOND = 0.28;
 const CROSSFADE_DURATION_SEC = 0.26;
 const UI_ANALYSIS_SYNC_INTERVAL_SEC = 0.065; // ~15 Hz smooth panel updates
+
+function createInitialHandlePositions(): Record<IkHandleId, Vec3Tuple> {
+  const { bones } = createVirtualSkeleton();
+  return applyJointPoseToSkeleton(bones, createNeutralJointPose());
+}
 
 interface AnatomySceneProps {
   onStatusChange?: (status: { loading: boolean; error: string | null }) => void;
@@ -63,7 +69,7 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
   const clipDurationRef = useRef<number>(1);
 
   // Live Phase 3 refs for 60 FPS gizmo & material sync without React re-render overhead
-  const achievedHandlesRef = useRef<Record<IkHandleId, Vec3Tuple>>(createRestFreePose().targets);
+  const achievedHandlesRef = useRef<Record<IkHandleId, Vec3Tuple>>(createInitialHandlePositions());
   const loadAnchorsRef = useRef<THREE.Vector3[]>([]);
   const lastImportNonceRef = useRef<number>(0);
   const uiSyncAccumulatorRef = useRef<number>(UI_ANALYSIS_SYNC_INTERVAL_SEC);
@@ -275,8 +281,8 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
         liveStretches,
       });
     } else {
-      // FREE POSE MODE: solve 2-bone IK + ROM limits and run live stretch & torque estimators
-      const achieved = applyFreePoseIK(bones, latestState.freePose);
+      // FREE POSE MODE: apply unified ROM-clamped 14-bone JointPoseAngles (updated by both 3D IK drag & fine FK sliders)
+      const achieved = applyJointPoseToSkeleton(bones, latestState.freePose.jointPose);
       achievedHandlesRef.current = achieved;
       loadAnchorsRef.current = resolveLoadAnchorWorldPositions(bones, latestState.freePose.loadPoint);
 
@@ -407,7 +413,11 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
         />
       )}
 
-      <PoseGizmos achievedHandlesRef={achievedHandlesRef} loadAnchorsRef={loadAnchorsRef} />
+      <PoseGizmos
+        bonesRef={bonesRef}
+        achievedHandlesRef={achievedHandlesRef}
+        loadAnchorsRef={loadAnchorsRef}
+      />
     </>
   );
 }

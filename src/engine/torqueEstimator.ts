@@ -327,21 +327,50 @@ export function estimateLiveTorqueActivation(
     });
   }
 
-  // Detect prone plank orientation (body horizontal facing down -> anti-extension abdominal torque)
+  // Detect horizontal body postures (prone / supine / side-lying)
   const rigEuler = new THREE.Euler();
   if (bones.RigRoot) {
     rigEuler.setFromQuaternion(bones.RigRoot.quaternion, 'XYZ');
   }
   const isProneHorizontal = rigEuler.x > 0.7;
   const isSupineHorizontal = rigEuler.x < -0.7;
+  const isSideLying = !isProneHorizontal && !isSupineHorizontal && Math.abs(rigEuler.z) > 0.7;
 
-  if (isProneHorizontal) {
-    // In prone plank, gravity pulls pelvis down between forearm & toe supports -> strong spine_flex anti-extension
-    accumulateDof(scores, bestAction, 'spine_flex', 0.95);
-    accumulateDof(scores, bestAction, 'hip_ext', 0.35);
-    accumulateDof(scores, bestAction, 'shoulder_flex', 0.3);
-    accumulateDof(scores, bestAction, 'knee_ext', 0.2);
-  } else if (!isSupineHorizontal) {
+  if (isSideLying) {
+    // Side plank / lateral stability: gravity pulls pelvis sideways -> strong obliques + gluteus medius
+    accumulateDof(scores, bestAction, 'spine_lat', 0.92);
+    accumulateDof(scores, bestAction, 'hip_abd', 0.52);
+    accumulateDof(scores, bestAction, 'shoulder_abd', 0.25);
+  } else if (isProneHorizontal) {
+    if (input.loadPoint === 'shoulders' && fDir.y < -0.3) {
+      // Prone back extension / superman against downward gravity on upper back
+      accumulateDof(scores, bestAction, 'spine_ext', 0.95);
+      accumulateDof(scores, bestAction, 'hip_ext', 0.55);
+      accumulateDof(scores, bestAction, 'shoulder_h_abd', 0.25);
+    } else if (input.loadPoint === 'pelvis') {
+      // Forearm plank: gravity pulls pelvis down between forearms & toes -> anti-extension core
+      accumulateDof(scores, bestAction, 'spine_flex', 0.95);
+      accumulateDof(scores, bestAction, 'hip_ext', 0.35);
+      accumulateDof(scores, bestAction, 'shoulder_flex', 0.3);
+      accumulateDof(scores, bestAction, 'knee_ext', 0.2);
+    } else {
+      // Prone hands loaded (e.g., push-up or prone row): arms already evaluated above, add anti-extension core
+      accumulateDof(scores, bestAction, 'spine_flex', 0.35);
+      accumulateDof(scores, bestAction, 'hip_ext', 0.16);
+    }
+  } else if (isSupineHorizontal) {
+    if (input.loadPoint === 'pelvis') {
+      // Supine glute bridge / hip thrust against downward gravity on pelvis
+      accumulateDof(scores, bestAction, 'hip_ext', 1.05);
+      accumulateDof(scores, bestAction, 'spine_ext', 0.28);
+      accumulateDof(scores, bestAction, 'knee_flex', 0.22);
+    } else if (input.loadPoint === 'shoulders') {
+      // Supine crunch / trunk flexion against downward gravity on upper torso
+      accumulateDof(scores, bestAction, 'spine_flex', 1.05);
+      accumulateDof(scores, bestAction, 'hip_flex', 0.25);
+    }
+    // Supine hands loaded (bench press / fly): upper-limb horizontal adduction & elbow extension already computed above
+  } else {
     // Standing / seated upright or hinged closed kinetic chain: Spine -> Hips -> Knees -> Ankles
     const sumTorqueAt = (boneName: BoneName): THREE.Vector3 => {
       const bone = bones[boneName];

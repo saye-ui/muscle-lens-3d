@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import type { FreePoseConfig, IkHandleId, Vec3Tuple } from '../types/anatomy';
+import type {
+  BodyPosturePreset,
+  FreePoseConfig,
+  IkHandleId,
+  JointAngleKey,
+  JointPoseAngles,
+  Vec3Tuple,
+} from '../types/anatomy';
 
 export const BONE_NAMES = [
   'RigRoot',
@@ -65,26 +72,62 @@ export const RIGHT_HAND_LOCAL_OFFSET: Vec3Tuple = [-0.032, -0.275, 0.028];
 /** Ground clearance from Foot ankle joint down to sole of foot (meters). */
 export const FOOT_SOLE_HEIGHT = 0.0604;
 
+/** Anatomical degree ROM limits for every fine-tunable joint DOF. */
+export const JOINT_DEG_LIMITS: Record<JointAngleKey, readonly [number, number]> = {
+  rootPitchDeg: [-95, 95],
+  rootYawDeg: [-180, 180],
+  rootRollDeg: [-95, 95],
+
+  hipsPitchDeg: [-30, 85],
+  hipsYawDeg: [-45, 45],
+  hipsRollDeg: [-25, 25],
+
+  spinePitchDeg: [-22, 30],
+  spineYawDeg: [-45, 45],
+  spineRollDeg: [-28, 28],
+
+  neckPitchDeg: [-40, 45],
+  neckYawDeg: [-55, 55],
+  neckRollDeg: [-30, 30],
+
+  leftArmPitchDeg: [-130, 48],
+  leftArmYawDeg: [-70, 70],
+  leftArmAbdDeg: [-22, 130],
+  leftElbowFlexDeg: [0, 140],
+
+  rightArmPitchDeg: [-130, 48],
+  rightArmYawDeg: [-70, 70],
+  rightArmAbdDeg: [-22, 130],
+  rightElbowFlexDeg: [0, 140],
+
+  leftHipFlexDeg: [-35, 125],
+  leftHipYawDeg: [-35, 35],
+  leftHipAbdDeg: [-18, 50],
+  leftKneeFlexDeg: [0, 138],
+  leftAnkleDeg: [-38, 55],
+
+  rightHipFlexDeg: [-35, 125],
+  rightHipYawDeg: [-35, 35],
+  rightHipAbdDeg: [-18, 50],
+  rightKneeFlexDeg: [0, 138],
+  rightAnkleDeg: [-38, 55],
+};
+
 export const ROM_LIMITS = {
-  hipsPosX: [-0.45, 0.45] as const,
-  hipsPosY: [0.42, 1.15] as const,
-  hipsPosZ: [-0.45, 0.45] as const,
-  torsoPitchDeg: [-15, 75] as const,
-  spineFlexDeg: [-15, 20] as const,
-  // Shoulder (radians)
+  hipsPosX: [-0.55, 0.55] as const,
+  hipsPosY: [0.1, 1.25] as const,
+  hipsPosZ: [-0.55, 0.55] as const,
+  rootPosY: [-0.15, 0.85] as const,
+  // Radian bounds for direct bone clamping
   shoulderX: [THREE.MathUtils.degToRad(-130), THREE.MathUtils.degToRad(48)] as const,
-  shoulderY: [THREE.MathUtils.degToRad(-65), THREE.MathUtils.degToRad(65)] as const,
+  shoulderY: [THREE.MathUtils.degToRad(-70), THREE.MathUtils.degToRad(70)] as const,
   shoulderAbd: [THREE.MathUtils.degToRad(-22), THREE.MathUtils.degToRad(130)] as const,
-  // Elbow (radians, pure X hinge)
   elbowX: [THREE.MathUtils.degToRad(-140), 0] as const,
-  // Hip (radians)
-  hipX: [THREE.MathUtils.degToRad(-125), THREE.MathUtils.degToRad(32)] as const,
-  hipY: [THREE.MathUtils.degToRad(-30), THREE.MathUtils.degToRad(30)] as const,
-  hipAbd: [THREE.MathUtils.degToRad(-15), THREE.MathUtils.degToRad(45)] as const,
-  // Knee (radians, pure X hinge)
-  kneeX: [0, THREE.MathUtils.degToRad(135)] as const,
-  // Ankle (radians)
-  ankleX: [THREE.MathUtils.degToRad(-40), THREE.MathUtils.degToRad(55)] as const,
+  hipX: [THREE.MathUtils.degToRad(-125), THREE.MathUtils.degToRad(35)] as const,
+  hipY: [THREE.MathUtils.degToRad(-35), THREE.MathUtils.degToRad(35)] as const,
+  hipAbd: [THREE.MathUtils.degToRad(-18), THREE.MathUtils.degToRad(50)] as const,
+  kneeX: [0, THREE.MathUtils.degToRad(138)] as const,
+  ankleX: [THREE.MathUtils.degToRad(-38), THREE.MathUtils.degToRad(55)] as const,
 };
 
 export type SkeletonBoneMap = Partial<Record<BoneName, THREE.Object3D>>;
@@ -100,9 +143,6 @@ export function indexSkeletonBones(root: THREE.Object3D): SkeletonBoneMap {
   return map;
 }
 
-/**
- * Create a lightweight virtual 14-bone Three.js hierarchy for unit testing or headless evaluation.
- */
 export function createVirtualSkeleton(): { root: THREE.Group; bones: SkeletonBoneMap } {
   const root = new THREE.Group();
   root.name = 'MuscleLensArmature';
@@ -143,29 +183,78 @@ export function getRestWorldPosition(boneName: BoneName): THREE.Vector3 {
   return acc;
 }
 
-export function createRestFreePose(): FreePoseConfig {
-  const leftWrist = getRestWorldPosition('LeftForeArm').add(
-    new THREE.Vector3(...LEFT_HAND_LOCAL_OFFSET),
-  );
-  const rightWrist = getRestWorldPosition('RightForeArm').add(
-    new THREE.Vector3(...RIGHT_HAND_LOCAL_OFFSET),
-  );
-  const leftFoot = getRestWorldPosition('LeftFoot');
-  const rightFoot = getRestWorldPosition('RightFoot');
-  const hips = getRestWorldPosition('Hips');
-
+export function createNeutralJointPose(): JointPoseAngles {
   return {
-    targets: {
-      leftHand: [leftWrist.x, leftWrist.y, leftWrist.z],
-      rightHand: [rightWrist.x, rightWrist.y, rightWrist.z],
-      leftFoot: [leftFoot.x, leftFoot.y, leftFoot.z],
-      rightFoot: [rightFoot.x, rightFoot.y, rightFoot.z],
-      hips: [hips.x, hips.y, hips.z],
-    },
-    torsoPitchDeg: 0,
-    spineFlexDeg: 0,
+    rootPos: [0, 0, 0],
+    rootPitchDeg: 0,
+    rootYawDeg: 0,
+    rootRollDeg: 0,
+
+    hipsPos: [0, 0.96, 0],
+    hipsPitchDeg: 0,
+    hipsYawDeg: 0,
+    hipsRollDeg: 0,
+
+    spinePitchDeg: 0,
+    spineYawDeg: 0,
+    spineRollDeg: 0,
+
+    neckPitchDeg: 0,
+    neckYawDeg: 0,
+    neckRollDeg: 0,
+
+    leftArmPitchDeg: 0,
+    leftArmYawDeg: 0,
+    leftArmAbdDeg: 0,
+    leftElbowFlexDeg: 0,
+
+    rightArmPitchDeg: 0,
+    rightArmYawDeg: 0,
+    rightArmAbdDeg: 0,
+    rightElbowFlexDeg: 0,
+
+    leftHipFlexDeg: 0,
+    leftHipYawDeg: 0,
+    leftHipAbdDeg: 0,
+    leftKneeFlexDeg: 0,
+    leftAnkleDeg: 0,
+
+    rightHipFlexDeg: 0,
+    rightHipYawDeg: 0,
+    rightHipAbdDeg: 0,
+    rightKneeFlexDeg: 0,
+    rightAnkleDeg: 0,
+  };
+}
+
+export function clampJointPose(pose: JointPoseAngles): JointPoseAngles {
+  const next: JointPoseAngles = {
+    ...pose,
+    rootPos: [
+      THREE.MathUtils.clamp(pose.rootPos[0], -0.8, 0.8),
+      THREE.MathUtils.clamp(pose.rootPos[1], ROM_LIMITS.rootPosY[0], ROM_LIMITS.rootPosY[1]),
+      THREE.MathUtils.clamp(pose.rootPos[2], -0.8, 0.8),
+    ],
+    hipsPos: [
+      THREE.MathUtils.clamp(pose.hipsPos[0], ROM_LIMITS.hipsPosX[0], ROM_LIMITS.hipsPosX[1]),
+      THREE.MathUtils.clamp(pose.hipsPos[1], ROM_LIMITS.hipsPosY[0], ROM_LIMITS.hipsPosY[1]),
+      THREE.MathUtils.clamp(pose.hipsPos[2], ROM_LIMITS.hipsPosZ[0], ROM_LIMITS.hipsPosZ[1]),
+    ],
+  };
+
+  for (const key of Object.keys(JOINT_DEG_LIMITS) as JointAngleKey[]) {
+    const [min, max] = JOINT_DEG_LIMITS[key];
+    next[key] = THREE.MathUtils.clamp(pose[key], min, max);
+  }
+  return next;
+}
+
+export function createRestFreePose(): FreePoseConfig {
+  return {
+    jointPose: createNeutralJointPose(),
     mirrorMode: true,
     pinFeet: true,
+    showMidLimbHandles: true,
     loadPoint: 'both_hands',
     forceDirection: [0, -1, 0],
   };
@@ -196,104 +285,461 @@ export function getBoneWorldPosition(bones: SkeletonBoneMap, boneName: BoneName)
   return out;
 }
 
+export function getChestHandleWorldPosition(bones: SkeletonBoneMap): THREE.Vector3 {
+  const spine = bones.Spine;
+  const out = new THREE.Vector3(0, 0.36, 0.08);
+  if (spine) {
+    spine.updateWorldMatrix(true, false);
+    spine.localToWorld(out);
+  } else {
+    out.add(getRestWorldPosition('Spine'));
+  }
+  return out;
+}
+
+export function readAllHandleWorldPositions(
+  bones: SkeletonBoneMap,
+): Record<IkHandleId, Vec3Tuple> {
+  if (bones.RigRoot) {
+    bones.RigRoot.updateMatrixWorld(true);
+  }
+  const lh = getHandWorldPosition(bones, 'left');
+  const rh = getHandWorldPosition(bones, 'right');
+  const lf = getBoneWorldPosition(bones, 'LeftFoot');
+  const rf = getBoneWorldPosition(bones, 'RightFoot');
+  const hips = getBoneWorldPosition(bones, 'Hips');
+  const chest = getChestHandleWorldPosition(bones);
+  const le = getBoneWorldPosition(bones, 'LeftForeArm');
+  const re = getBoneWorldPosition(bones, 'RightForeArm');
+  const lk = getBoneWorldPosition(bones, 'LeftLeg');
+  const rk = getBoneWorldPosition(bones, 'RightLeg');
+
+  return {
+    leftHand: [lh.x, lh.y, lh.z],
+    rightHand: [rh.x, rh.y, rh.z],
+    leftFoot: [lf.x, lf.y, lf.z],
+    rightFoot: [rf.x, rf.y, rf.z],
+    hips: [hips.x, hips.y, hips.z],
+    chest: [chest.x, chest.y, chest.z],
+    leftElbow: [le.x, le.y, le.z],
+    rightElbow: [re.x, re.y, re.z],
+    leftKnee: [lk.x, lk.y, lk.z],
+    rightKnee: [rk.x, rk.y, rk.z],
+  };
+}
+
 /**
- * Snapshot the live animated skeleton into a FreePoseConfig so users can start free posing
- * directly from any frozen frame of a preset exercise.
+ * Apply a canonical JointPoseAngles structure directly to all 14 skeleton bones
+ * and return the exact achieved world positions of all 10 interactive 3D handles.
+ */
+export function applyJointPoseToSkeleton(
+  bones: SkeletonBoneMap,
+  rawPose: JointPoseAngles,
+): Record<IkHandleId, Vec3Tuple> {
+  const p = clampJointPose(rawPose);
+  const d2r = THREE.MathUtils.degToRad;
+
+  if (bones.RigRoot) {
+    bones.RigRoot.position.set(...p.rootPos);
+    bones.RigRoot.quaternion.setFromEuler(
+      new THREE.Euler(d2r(p.rootPitchDeg), d2r(p.rootYawDeg), d2r(p.rootRollDeg), 'XYZ'),
+    );
+  }
+
+  if (bones.Hips) {
+    bones.Hips.position.set(...p.hipsPos);
+    bones.Hips.quaternion.setFromEuler(
+      new THREE.Euler(d2r(p.hipsPitchDeg), d2r(p.hipsYawDeg), d2r(p.hipsRollDeg), 'XYZ'),
+    );
+  }
+
+  if (bones.Spine) {
+    bones.Spine.position.set(...REST_BONE_LOCAL.Spine);
+    bones.Spine.quaternion.setFromEuler(
+      new THREE.Euler(d2r(p.spinePitchDeg), d2r(p.spineYawDeg), d2r(p.spineRollDeg), 'XYZ'),
+    );
+  }
+
+  if (bones.Neck) {
+    bones.Neck.position.set(...REST_BONE_LOCAL.Neck);
+    bones.Neck.quaternion.setFromEuler(
+      new THREE.Euler(d2r(p.neckPitchDeg), d2r(p.neckYawDeg), d2r(p.neckRollDeg), 'XYZ'),
+    );
+  }
+
+  // Arms: Left abd = +Z, Right abd = -Z; Left/Right yaw mirrored so +yaw = external rot for both
+  if (bones.LeftArm) {
+    bones.LeftArm.position.set(...REST_BONE_LOCAL.LeftArm);
+    bones.LeftArm.quaternion.setFromEuler(
+      new THREE.Euler(d2r(p.leftArmPitchDeg), d2r(p.leftArmYawDeg), d2r(p.leftArmAbdDeg), 'XYZ'),
+    );
+  }
+  if (bones.LeftForeArm) {
+    bones.LeftForeArm.position.set(...REST_BONE_LOCAL.LeftForeArm);
+    bones.LeftForeArm.quaternion.setFromEuler(new THREE.Euler(-d2r(p.leftElbowFlexDeg), 0, 0, 'XYZ'));
+  }
+
+  if (bones.RightArm) {
+    bones.RightArm.position.set(...REST_BONE_LOCAL.RightArm);
+    bones.RightArm.quaternion.setFromEuler(
+      new THREE.Euler(
+        d2r(p.rightArmPitchDeg),
+        -d2r(p.rightArmYawDeg),
+        -d2r(p.rightArmAbdDeg),
+        'XYZ',
+      ),
+    );
+  }
+  if (bones.RightForeArm) {
+    bones.RightForeArm.position.set(...REST_BONE_LOCAL.RightForeArm);
+    bones.RightForeArm.quaternion.setFromEuler(
+      new THREE.Euler(-d2r(p.rightElbowFlexDeg), 0, 0, 'XYZ'),
+    );
+  }
+
+  // Legs: HipFlex (+ = forward) maps to -X; KneeFlex (+ = bent) maps to +X; Abd (+ = outward) maps to +Z(L) / -Z(R)
+  if (bones.LeftUpLeg) {
+    bones.LeftUpLeg.position.set(...REST_BONE_LOCAL.LeftUpLeg);
+    bones.LeftUpLeg.quaternion.setFromEuler(
+      new THREE.Euler(-d2r(p.leftHipFlexDeg), d2r(p.leftHipYawDeg), d2r(p.leftHipAbdDeg), 'XYZ'),
+    );
+  }
+  if (bones.LeftLeg) {
+    bones.LeftLeg.position.set(...REST_BONE_LOCAL.LeftLeg);
+    bones.LeftLeg.quaternion.setFromEuler(new THREE.Euler(d2r(p.leftKneeFlexDeg), 0, 0, 'XYZ'));
+  }
+  if (bones.LeftFoot) {
+    bones.LeftFoot.position.set(...REST_BONE_LOCAL.LeftFoot);
+    bones.LeftFoot.quaternion.setFromEuler(new THREE.Euler(d2r(p.leftAnkleDeg), 0, 0, 'XYZ'));
+  }
+
+  if (bones.RightUpLeg) {
+    bones.RightUpLeg.position.set(...REST_BONE_LOCAL.RightUpLeg);
+    bones.RightUpLeg.quaternion.setFromEuler(
+      new THREE.Euler(
+        -d2r(p.rightHipFlexDeg),
+        -d2r(p.rightHipYawDeg),
+        -d2r(p.rightHipAbdDeg),
+        'XYZ',
+      ),
+    );
+  }
+  if (bones.RightLeg) {
+    bones.RightLeg.position.set(...REST_BONE_LOCAL.RightLeg);
+    bones.RightLeg.quaternion.setFromEuler(new THREE.Euler(d2r(p.rightKneeFlexDeg), 0, 0, 'XYZ'));
+  }
+  if (bones.RightFoot) {
+    bones.RightFoot.position.set(...REST_BONE_LOCAL.RightFoot);
+    bones.RightFoot.quaternion.setFromEuler(new THREE.Euler(d2r(p.rightAnkleDeg), 0, 0, 'XYZ'));
+  }
+
+  return readAllHandleWorldPositions(bones);
+}
+
+/**
+ * Compute lowest anatomical point across body landmarks and shift rootPos.y so the
+ * model rests cleanly on the studio floor (Y = 0) regardless of standing, seated, prone, supine, or side-lying!
+ */
+export function groundJointPoseToFloor(
+  bones: SkeletonBoneMap,
+  pose: JointPoseAngles,
+): JointPoseAngles {
+  const workPose: JointPoseAngles = {
+    ...pose,
+    rootPos: [pose.rootPos[0], 0, pose.rootPos[2]],
+  };
+  applyJointPoseToSkeleton(bones, workPose);
+
+  const probes: Array<{ pos: THREE.Vector3; clearance: number }> = [
+    { pos: getBoneWorldPosition(bones, 'LeftFoot'), clearance: FOOT_SOLE_HEIGHT },
+    { pos: getBoneWorldPosition(bones, 'RightFoot'), clearance: FOOT_SOLE_HEIGHT },
+    { pos: getBoneWorldPosition(bones, 'LeftLeg'), clearance: 0.065 },
+    { pos: getBoneWorldPosition(bones, 'RightLeg'), clearance: 0.065 },
+    { pos: getBoneWorldPosition(bones, 'Hips'), clearance: 0.13 },
+    { pos: getBoneWorldPosition(bones, 'Spine'), clearance: 0.14 },
+    { pos: getBoneWorldPosition(bones, 'LeftArm'), clearance: 0.11 },
+    { pos: getBoneWorldPosition(bones, 'RightArm'), clearance: 0.11 },
+    { pos: getBoneWorldPosition(bones, 'LeftForeArm'), clearance: 0.055 },
+    { pos: getBoneWorldPosition(bones, 'RightForeArm'), clearance: 0.055 },
+    { pos: getHandWorldPosition(bones, 'left'), clearance: 0.045 },
+    { pos: getHandWorldPosition(bones, 'right'), clearance: 0.045 },
+    { pos: getBoneWorldPosition(bones, 'Neck'), clearance: 0.11 },
+  ];
+
+  let minY = Infinity;
+  for (const probe of probes) {
+    const bottomY = probe.pos.y - probe.clearance;
+    if (bottomY < minY) minY = bottomY;
+  }
+
+  const shiftY = Number.isFinite(minY) ? -minY : 0;
+  return clampJointPose({
+    ...workPose,
+    rootPos: [workPose.rootPos[0], shiftY, workPose.rootPos[2]],
+  });
+}
+
+/**
+ * Snapshot ALL 14 bones from ANY live preset animation (including supine Bench Press,
+ * prone Plank, Dip, Squat, Deadlift) into a lossless JointPoseAngles FreePoseConfig!
  */
 export function captureFreePoseFromSkeleton(
   bones: SkeletonBoneMap,
   prevConfig?: Partial<FreePoseConfig>,
 ): FreePoseConfig {
   const base = createRestFreePose();
-  const root = bones.RigRoot;
-  if (root) {
-    root.updateMatrixWorld(true);
-  }
-
-  const leftHand = getHandWorldPosition(bones, 'left');
-  const rightHand = getHandWorldPosition(bones, 'right');
-  const leftFoot = getBoneWorldPosition(bones, 'LeftFoot');
-  const rightFoot = getBoneWorldPosition(bones, 'RightFoot');
-  const hipsPos = getBoneWorldPosition(bones, 'Hips');
-
-  // If RigRoot is tilted (e.g., supine bench press or prone plank), fall back gracefully to upright hips
-  const rigEuler = new THREE.Euler();
   if (bones.RigRoot) {
-    rigEuler.setFromQuaternion(bones.RigRoot.quaternion, 'XYZ');
+    bones.RigRoot.updateMatrixWorld(true);
   }
-  const rigTilted = Math.abs(rigEuler.x) > 0.45;
 
-  let torsoPitchDeg = 0;
-  let spineFlexDeg = 0;
-  if (!rigTilted) {
-    if (bones.Hips) {
-      const e = new THREE.Euler().setFromQuaternion(bones.Hips.quaternion, 'XYZ');
-      torsoPitchDeg = THREE.MathUtils.clamp(
-        THREE.MathUtils.radToDeg(e.x),
-        ROM_LIMITS.torsoPitchDeg[0],
-        ROM_LIMITS.torsoPitchDeg[1],
-      );
-    }
-    if (bones.Spine) {
-      const e = new THREE.Euler().setFromQuaternion(bones.Spine.quaternion, 'XYZ');
-      spineFlexDeg = THREE.MathUtils.clamp(
-        THREE.MathUtils.radToDeg(e.x),
-        ROM_LIMITS.spineFlexDeg[0],
-        ROM_LIMITS.spineFlexDeg[1],
-      );
-    }
-  } else {
-    // Prone/supine animations cannot map directly to upright standing IK without resetting RigRoot
-    return {
-      ...base,
-      mirrorMode: prevConfig?.mirrorMode ?? base.mirrorMode,
-      pinFeet: prevConfig?.pinFeet ?? base.pinFeet,
-      loadPoint: prevConfig?.loadPoint ?? base.loadPoint,
-      forceDirection: prevConfig?.forceDirection ?? base.forceDirection,
-    };
-  }
+  const r2d = THREE.MathUtils.radToDeg;
+  const readEuler = (name: BoneName): THREE.Euler => {
+    const b = bones[name];
+    return b ? new THREE.Euler().setFromQuaternion(b.quaternion, 'XYZ') : new THREE.Euler();
+  };
+
+  const rigE = readEuler('RigRoot');
+  const hipsE = readEuler('Hips');
+  const spineE = readEuler('Spine');
+  const neckE = readEuler('Neck');
+  const lArmE = readEuler('LeftArm');
+  const lForeE = readEuler('LeftForeArm');
+  const rArmE = readEuler('RightArm');
+  const rForeE = readEuler('RightForeArm');
+  const lHipE = readEuler('LeftUpLeg');
+  const lKneeE = readEuler('LeftLeg');
+  const lFootE = readEuler('LeftFoot');
+  const rHipE = readEuler('RightUpLeg');
+  const rKneeE = readEuler('RightLeg');
+  const rFootE = readEuler('RightFoot');
+
+  const rigPos = bones.RigRoot?.position ?? new THREE.Vector3(0, 0, 0);
+  const hipsPos = bones.Hips?.position ?? new THREE.Vector3(0, 0.96, 0);
+
+  const captured = clampJointPose({
+    rootPos: [rigPos.x, rigPos.y, rigPos.z],
+    rootPitchDeg: Math.round(r2d(rigE.x)),
+    rootYawDeg: Math.round(r2d(rigE.y)),
+    rootRollDeg: Math.round(r2d(rigE.z)),
+
+    hipsPos: [hipsPos.x, hipsPos.y, hipsPos.z],
+    hipsPitchDeg: Math.round(r2d(hipsE.x)),
+    hipsYawDeg: Math.round(r2d(hipsE.y)),
+    hipsRollDeg: Math.round(r2d(hipsE.z)),
+
+    spinePitchDeg: Math.round(r2d(spineE.x)),
+    spineYawDeg: Math.round(r2d(spineE.y)),
+    spineRollDeg: Math.round(r2d(spineE.z)),
+
+    neckPitchDeg: Math.round(r2d(neckE.x)),
+    neckYawDeg: Math.round(r2d(neckE.y)),
+    neckRollDeg: Math.round(r2d(neckE.z)),
+
+    leftArmPitchDeg: Math.round(r2d(lArmE.x)),
+    leftArmYawDeg: Math.round(r2d(lArmE.y)),
+    leftArmAbdDeg: Math.round(r2d(lArmE.z)),
+    leftElbowFlexDeg: Math.round(r2d(-lForeE.x)),
+
+    rightArmPitchDeg: Math.round(r2d(rArmE.x)),
+    rightArmYawDeg: Math.round(r2d(-rArmE.y)),
+    rightArmAbdDeg: Math.round(r2d(-rArmE.z)),
+    rightElbowFlexDeg: Math.round(r2d(-rForeE.x)),
+
+    leftHipFlexDeg: Math.round(r2d(-lHipE.x)),
+    leftHipYawDeg: Math.round(r2d(lHipE.y)),
+    leftHipAbdDeg: Math.round(r2d(lHipE.z)),
+    leftKneeFlexDeg: Math.round(r2d(lKneeE.x)),
+    leftAnkleDeg: Math.round(r2d(lFootE.x)),
+
+    rightHipFlexDeg: Math.round(r2d(-rHipE.x)),
+    rightHipYawDeg: Math.round(r2d(-rHipE.y)),
+    rightHipAbdDeg: Math.round(r2d(-rHipE.z)),
+    rightKneeFlexDeg: Math.round(r2d(rKneeE.x)),
+    rightAnkleDeg: Math.round(r2d(rFootE.x)),
+  });
+
+  const isHorizontal = Math.abs(captured.rootPitchDeg) > 35 || Math.abs(captured.rootRollDeg) > 35;
 
   return {
-    targets: {
-      leftHand: [leftHand.x, leftHand.y, leftHand.z],
-      rightHand: [rightHand.x, rightHand.y, rightHand.z],
-      leftFoot: [leftFoot.x, Math.max(FOOT_SOLE_HEIGHT, leftFoot.y), leftFoot.z],
-      rightFoot: [rightFoot.x, Math.max(FOOT_SOLE_HEIGHT, rightFoot.y), rightFoot.z],
-      hips: [
-        THREE.MathUtils.clamp(hipsPos.x, ROM_LIMITS.hipsPosX[0], ROM_LIMITS.hipsPosX[1]),
-        THREE.MathUtils.clamp(hipsPos.y, ROM_LIMITS.hipsPosY[0], ROM_LIMITS.hipsPosY[1]),
-        THREE.MathUtils.clamp(hipsPos.z, ROM_LIMITS.hipsPosZ[0], ROM_LIMITS.hipsPosZ[1]),
-      ],
-    },
-    torsoPitchDeg: Math.round(torsoPitchDeg),
-    spineFlexDeg: Math.round(spineFlexDeg),
-    mirrorMode: prevConfig?.mirrorMode ?? true,
-    pinFeet: prevConfig?.pinFeet ?? true,
-    loadPoint: prevConfig?.loadPoint ?? 'both_hands',
-    forceDirection: prevConfig?.forceDirection ?? [0, -1, 0],
+    jointPose: captured,
+    mirrorMode: prevConfig?.mirrorMode ?? base.mirrorMode,
+    pinFeet: isHorizontal ? false : (prevConfig?.pinFeet ?? base.pinFeet),
+    showMidLimbHandles: prevConfig?.showMidLimbHandles ?? base.showMidLimbHandles,
+    loadPoint: prevConfig?.loadPoint ?? base.loadPoint,
+    forceDirection: prevConfig?.forceDirection ?? base.forceDirection,
   };
 }
 
 /**
- * Analytical 2-bone IK solver operating in the parent bone's local coordinate frame.
- * Computes exact upper-segment quaternion (with anatomical pole vector orientation) and
- * pure X-axis hinge angle for elbow/knee, then clamps strictly within physiological ROM.
+ * Create rich full-body posture presets: standing, seated (蹲坐), deep squat, supine (仰躺),
+ * prone (趴下), and side-lying (侧卧), all automatically grounded to Y = 0!
  */
-function solveTwoBoneLimb(params: {
+export function createBodyPosturePreset(posture: BodyPosturePreset): Partial<FreePoseConfig> {
+  const { bones } = createVirtualSkeleton();
+  const neutral = createNeutralJointPose();
+
+  if (posture === 'standing') {
+    return {
+      jointPose: neutral,
+      pinFeet: true,
+      loadPoint: 'both_hands',
+      forceDirection: [0, -1, 0],
+    };
+  }
+
+  if (posture === 'seated') {
+    // Seated posture (坐姿/半蹲坐 — ideal for seated shoulder press, leg extension, seated row)
+    const seated: JointPoseAngles = {
+      ...neutral,
+      hipsPos: [0, 0.54, -0.18],
+      hipsPitchDeg: 6,
+      spinePitchDeg: 0,
+      leftHipFlexDeg: 92,
+      rightHipFlexDeg: 92,
+      leftHipAbdDeg: 8,
+      rightHipAbdDeg: 8,
+      leftKneeFlexDeg: 86,
+      rightKneeFlexDeg: 86,
+      leftAnkleDeg: -2,
+      rightAnkleDeg: -2,
+      leftArmPitchDeg: -15,
+      rightArmPitchDeg: -15,
+      leftArmAbdDeg: 10,
+      rightArmAbdDeg: 10,
+      leftElbowFlexDeg: 85,
+      rightElbowFlexDeg: 85,
+    };
+    return {
+      jointPose: groundJointPoseToFloor(bones, seated),
+      pinFeet: true,
+      loadPoint: 'both_hands',
+      forceDirection: [0, -1, 0],
+    };
+  }
+
+  if (posture === 'squat') {
+    // Deep squat (全蹲/亚洲蹲)
+    const squat: JointPoseAngles = {
+      ...neutral,
+      hipsPos: [0, 0.48, -0.22],
+      hipsPitchDeg: 28,
+      spinePitchDeg: 4,
+      neckPitchDeg: -14,
+      leftHipFlexDeg: 112,
+      rightHipFlexDeg: 112,
+      leftHipAbdDeg: 14,
+      rightHipAbdDeg: 14,
+      leftKneeFlexDeg: 118,
+      rightKneeFlexDeg: 118,
+      leftAnkleDeg: -32,
+      rightAnkleDeg: -32,
+      leftArmPitchDeg: -65,
+      rightArmPitchDeg: -65,
+      leftArmAbdDeg: 14,
+      rightArmAbdDeg: 14,
+      leftElbowFlexDeg: 35,
+      rightElbowFlexDeg: 35,
+    };
+    return {
+      jointPose: groundJointPoseToFloor(bones, squat),
+      pinFeet: true,
+      loadPoint: 'shoulders',
+      forceDirection: [0, -1, 0],
+    };
+  }
+
+  if (posture === 'supine') {
+    // Supine lying on back (仰躺 — bench press / floor press / glute bridge / sit-up)
+    const supine: JointPoseAngles = {
+      ...neutral,
+      rootPitchDeg: -90,
+      hipsPos: [0, 0.0, 0],
+      leftHipFlexDeg: 42,
+      rightHipFlexDeg: 42,
+      leftHipAbdDeg: 8,
+      rightHipAbdDeg: 8,
+      leftKneeFlexDeg: 78,
+      rightKneeFlexDeg: 78,
+      leftAnkleDeg: 15,
+      rightAnkleDeg: 15,
+      leftArmPitchDeg: -82,
+      rightArmPitchDeg: -82,
+      leftArmAbdDeg: 36,
+      rightArmAbdDeg: 36,
+      leftElbowFlexDeg: 58,
+      rightElbowFlexDeg: 58,
+    };
+    return {
+      jointPose: groundJointPoseToFloor(bones, supine),
+      pinFeet: false,
+      loadPoint: 'both_hands',
+      forceDirection: [0, -1, 0],
+    };
+  }
+
+  if (posture === 'prone') {
+    // Prone plank / push-up readiness (趴下 — forearm plank / push-up / superman)
+    const prone: JointPoseAngles = {
+      ...neutral,
+      rootPitchDeg: 82,
+      hipsPos: [0, 0.0, 0],
+      spinePitchDeg: 2,
+      neckPitchDeg: -16,
+      leftArmPitchDeg: -82,
+      rightArmPitchDeg: -82,
+      leftArmAbdDeg: 10,
+      rightArmAbdDeg: 10,
+      leftElbowFlexDeg: 86,
+      rightElbowFlexDeg: 86,
+      leftAnkleDeg: 48,
+      rightAnkleDeg: 48,
+    };
+    return {
+      jointPose: groundJointPoseToFloor(bones, prone),
+      pinFeet: false,
+      loadPoint: 'pelvis',
+      forceDirection: [0, -1, 0],
+    };
+  }
+
+  // Side-lying (侧卧 — side plank / lateral hip abduction)
+  const sideLying: JointPoseAngles = {
+    ...neutral,
+    rootRollDeg: -84,
+    hipsPos: [0, 0.0, 0],
+    leftArmAbdDeg: 12,
+    leftElbowFlexDeg: 15,
+    rightArmAbdDeg: 84,
+    rightArmPitchDeg: -10,
+    rightElbowFlexDeg: 86,
+    leftHipAbdDeg: 16,
+    rightHipAbdDeg: 4,
+  };
+  return {
+    jointPose: groundJointPoseToFloor(bones, sideLying),
+    pinFeet: false,
+    loadPoint: 'pelvis',
+    forceDirection: [0, -1, 0],
+  };
+}
+
+/**
+ * Analytical 2-bone IK solver operating in parent local space, returning solved ROM-clamped
+ * upper Euler (XYZ) and lower single-axis hinge angle (radians).
+ */
+function solveTwoBoneLimbEuler(params: {
   upperBone: THREE.Object3D;
-  lowerBone: THREE.Object3D;
   parentBone: THREE.Object3D;
   targetWorld: THREE.Vector3;
   lowerRestLocal: Vec3Tuple;
   effectorLocalOffset: Vec3Tuple;
   poleDirLocal: THREE.Vector3;
-  hingeSign: -1 | 1; // -1 for elbow (flexes to -X), +1 for knee (flexes to +X)
+  hingeSign: -1 | 1;
   clampUpperEuler: (e: THREE.Euler) => void;
   clampHingeAngle: (angle: number) => number;
-}): void {
+}): { upperEuler: THREE.Euler; hingeAngle: number } {
   const {
     upperBone,
-    lowerBone,
     parentBone,
     targetWorld,
     lowerRestLocal,
@@ -322,7 +768,6 @@ function solveTwoBoneLimb(params: {
 
   const dir = rawDist > 1e-5 ? toTarget.clone().divideScalar(rawDist) : new THREE.Vector3(0, -1, 0);
 
-  // Law of cosines for interior hinge angle & shoulder/hip swing angle
   const cosAngleAtRoot = THREE.MathUtils.clamp(
     (L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist),
     -1,
@@ -335,10 +780,9 @@ function solveTwoBoneLimb(params: {
     -1,
     1,
   );
-  const interiorBend = Math.PI - Math.acos(cosAngleAtMid); // 0 = straight, >0 = bent
+  const interiorBend = Math.PI - Math.acos(cosAngleAtMid);
   const hingeAngle = clampHingeAngle(hingeSign * interiorBend);
 
-  // Project pole direction perpendicular to root->target axis to define the anatomical bend plane
   const poleProj = poleDirLocal.clone().addScaledVector(dir, -poleDirLocal.dot(dir));
   if (poleProj.lengthSq() < 1e-5) {
     poleProj.set(0, 0, hingeSign > 0 ? 1 : -1);
@@ -346,33 +790,20 @@ function solveTwoBoneLimb(params: {
   }
   poleProj.normalize();
 
-  // Desired direction of upper segment in parent local space
   const upperDir = dir
     .clone()
     .multiplyScalar(Math.cos(alpha))
     .addScaledVector(poleProj, Math.sin(alpha))
     .normalize();
 
-  // Compute rotation aligning uRest -> upperDir, plus twist around upperDir so local +X hinge axis
-  // aligns with the anatomical bend-plane normal
   const uRestDir = uRest.clone().normalize();
   const qAlign = new THREE.Quaternion().setFromUnitVectors(uRestDir, upperDir);
 
-  // Desired bend-plane normal:
-  // When lowerBone rotates by hingeSign * theta around local +X, a vector pointing along -Y
-  // swings toward (hingeSign < 0 ? +Z : -Z), i.e., perpendicular to upperDir toward -poleProj!
-  // Check right-hand rule: rot(+X, theta) on (0,-1,0) gives (0, -cos, -sin) -> swings toward -Z.
-  // So hinge normal n should satisfy: (hingeSign * n) × upperDir points toward target (opposite poleProj).
-  // Wait: lower tip offset from mid is opposite poleProj relative to dir!
-  // Specifically: dir = cos(alpha)*upperDir - ... -> effector bends AWAY from poleProj.
-  const desiredLowerBendDir = dir
-    .clone()
-    .addScaledVector(upperDir, -dir.dot(upperDir));
-
+  const desiredLowerBendDir = dir.clone().addScaledVector(upperDir, -dir.dot(upperDir));
   let qFinal = qAlign.clone();
+
   if (desiredLowerBendDir.lengthSq() > 1e-6 && Math.abs(hingeAngle) > 0.02) {
     desiredLowerBendDir.normalize();
-    // Where does lowerRest go after qAlign + hinge rotation around local +X?
     const qHinge = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), hingeAngle);
     const lAfterHinge = lRest.clone().applyQuaternion(qHinge).applyQuaternion(qAlign);
     const currentLowerBendDir = lAfterHinge
@@ -382,187 +813,312 @@ function solveTwoBoneLimb(params: {
     if (currentLowerBendDir.lengthSq() > 1e-6) {
       currentLowerBendDir.normalize();
       const cross = new THREE.Vector3().crossVectors(currentLowerBendDir, desiredLowerBendDir);
-      const twistAngle = Math.atan2(cross.dot(upperDir), currentLowerBendDir.dot(desiredLowerBendDir));
+      const twistAngle = Math.atan2(
+        cross.dot(upperDir),
+        currentLowerBendDir.dot(desiredLowerBendDir),
+      );
       const qTwist = new THREE.Quaternion().setFromAxisAngle(upperDir, twistAngle);
       qFinal = qTwist.multiply(qAlign);
     }
   }
 
-  // Clamp upper bone Euler angles within physiological ROM
   const euler = new THREE.Euler().setFromQuaternion(qFinal, 'XYZ');
   clampUpperEuler(euler);
-  upperBone.quaternion.setFromEuler(euler);
-
-  // Set pure single-axis anatomical hinge on lower bone (elbow/knee)
-  lowerBone.quaternion.setFromEuler(new THREE.Euler(hingeAngle, 0, 0, 'XYZ'));
+  return { upperEuler: euler, hingeAngle };
 }
 
 /**
- * Solve the full 14-bone Z-Anatomy skeleton for a given FreePoseConfig and return the
- * actual achieved world positions of all 5 interactive handles.
+ * Interactive 3D Handle Drag -> JointPoseAngles Writeback!
+ * Works in ANY body posture (standing, seated, squat, supine, prone, side-lying) and keeps
+ * 3D dragging 100% synchronized with all fine FK joint sliders!
  */
-export function applyFreePoseIK(
+export function solveHandleDragIntoJointPose(
   bones: SkeletonBoneMap,
-  config: FreePoseConfig,
-): Record<IkHandleId, Vec3Tuple> {
-  const rigRoot = bones.RigRoot;
-  const hips = bones.Hips;
-  const spine = bones.Spine;
-  const neck = bones.Neck;
+  currentPose: JointPoseAngles,
+  handleId: IkHandleId,
+  targetWorldTuple: Vec3Tuple,
+  mirrorMode: boolean,
+  pinFeet: boolean,
+): { jointPose: JointPoseAngles; pinFeet: boolean } {
+  const next: JointPoseAngles = {
+    ...currentPose,
+    rootPos: [...currentPose.rootPos] as Vec3Tuple,
+    hipsPos: [...currentPose.hipsPos] as Vec3Tuple,
+  };
+  let nextPinFeet = pinFeet;
 
-  if (rigRoot) {
-    rigRoot.position.set(0, 0, 0);
-    rigRoot.quaternion.identity();
-  }
+  // Apply current pose so parent world matrices are exact
+  applyJointPoseToSkeleton(bones, next);
 
-  const clampedPitchDeg = THREE.MathUtils.clamp(
-    config.torsoPitchDeg,
-    ROM_LIMITS.torsoPitchDeg[0],
-    ROM_LIMITS.torsoPitchDeg[1],
-  );
-  const clampedSpineDeg = THREE.MathUtils.clamp(
-    config.spineFlexDeg,
-    ROM_LIMITS.spineFlexDeg[0],
-    ROM_LIMITS.spineFlexDeg[1],
-  );
+  const r2d = THREE.MathUtils.radToDeg;
+  const targetWorld = new THREE.Vector3(...targetWorldTuple);
 
-  const hipsPitchRad = THREE.MathUtils.degToRad(clampedPitchDeg);
-  const spineFlexRad = THREE.MathUtils.degToRad(clampedSpineDeg);
-
-  if (hips) {
-    hips.position.set(
-      THREE.MathUtils.clamp(config.targets.hips[0], ROM_LIMITS.hipsPosX[0], ROM_LIMITS.hipsPosX[1]),
-      THREE.MathUtils.clamp(config.targets.hips[1], ROM_LIMITS.hipsPosY[0], ROM_LIMITS.hipsPosY[1]),
-      THREE.MathUtils.clamp(config.targets.hips[2], ROM_LIMITS.hipsPosZ[0], ROM_LIMITS.hipsPosZ[1]),
-    );
-    hips.quaternion.setFromEuler(new THREE.Euler(hipsPitchRad, 0, 0, 'XYZ'));
-  }
-
-  if (spine) {
-    spine.position.set(...REST_BONE_LOCAL.Spine);
-    spine.quaternion.setFromEuler(new THREE.Euler(spineFlexRad, 0, 0, 'XYZ'));
-  }
-
-  if (neck) {
-    neck.position.set(...REST_BONE_LOCAL.Neck);
-    // Natural gaze compensation when leaning torso forward
-    const neckComp = THREE.MathUtils.clamp(-(hipsPitchRad + spineFlexRad) * 0.42, -0.5, 0.25);
-    neck.quaternion.setFromEuler(new THREE.Euler(neckComp, 0, 0, 'XYZ'));
-  }
-
-  if (rigRoot) {
-    rigRoot.updateMatrixWorld(true);
-  }
-
-  // Solve Left & Right Arms
-  const solveArm = (side: 'left' | 'right') => {
+  const solveSingleArm = (
+    side: 'left' | 'right',
+    handTargetWorld: THREE.Vector3,
+    customPoleLocal?: THREE.Vector3,
+  ) => {
     const isLeft = side === 'left';
-    const sideSign = isLeft ? 1 : -1;
+    const s = isLeft ? 1 : -1;
     const upper = bones[isLeft ? 'LeftArm' : 'RightArm'];
-    const lower = bones[isLeft ? 'LeftForeArm' : 'RightForeArm'];
-    if (!upper || !lower || !spine) return;
+    const spine = bones.Spine;
+    if (!upper || !spine) return;
 
-    const targetArr = config.targets[isLeft ? 'leftHand' : 'rightHand'];
-    const targetWorld = new THREE.Vector3(...targetArr);
-
-    // Anatomical elbow pole vector: points slightly backward and outward (natural humeral plane)
-    const poleDir = new THREE.Vector3(0.45 * sideSign, -0.25, -0.86).normalize();
-
-    solveTwoBoneLimb({
+    const pole = customPoleLocal ?? new THREE.Vector3(0.45 * s, -0.25, -0.86).normalize();
+    const { upperEuler, hingeAngle } = solveTwoBoneLimbEuler({
       upperBone: upper,
-      lowerBone: lower,
       parentBone: spine,
-      targetWorld,
+      targetWorld: handTargetWorld,
       lowerRestLocal: REST_BONE_LOCAL[isLeft ? 'LeftForeArm' : 'RightForeArm'],
       effectorLocalOffset: isLeft ? LEFT_HAND_LOCAL_OFFSET : RIGHT_HAND_LOCAL_OFFSET,
-      poleDirLocal: poleDir,
+      poleDirLocal: pole,
       hingeSign: -1,
       clampUpperEuler: (e) => {
         e.x = THREE.MathUtils.clamp(e.x, ROM_LIMITS.shoulderX[0], ROM_LIMITS.shoulderX[1]);
         e.y = THREE.MathUtils.clamp(e.y, ROM_LIMITS.shoulderY[0], ROM_LIMITS.shoulderY[1]);
-        const abd = e.z * sideSign;
-        e.z =
-          THREE.MathUtils.clamp(abd, ROM_LIMITS.shoulderAbd[0], ROM_LIMITS.shoulderAbd[1]) *
-          sideSign;
+        const abd = e.z * s;
+        e.z = THREE.MathUtils.clamp(abd, ROM_LIMITS.shoulderAbd[0], ROM_LIMITS.shoulderAbd[1]) * s;
       },
       clampHingeAngle: (a) => THREE.MathUtils.clamp(a, ROM_LIMITS.elbowX[0], ROM_LIMITS.elbowX[1]),
     });
+
+    if (isLeft) {
+      next.leftArmPitchDeg = r2d(upperEuler.x);
+      next.leftArmYawDeg = r2d(upperEuler.y);
+      next.leftArmAbdDeg = r2d(upperEuler.z);
+      next.leftElbowFlexDeg = r2d(-hingeAngle);
+    } else {
+      next.rightArmPitchDeg = r2d(upperEuler.x);
+      next.rightArmYawDeg = r2d(-upperEuler.y);
+      next.rightArmAbdDeg = r2d(-upperEuler.z);
+      next.rightElbowFlexDeg = r2d(-hingeAngle);
+    }
   };
 
-  // Solve Left & Right Legs
-  const solveLeg = (side: 'left' | 'right') => {
+  const solveSingleLeg = (
+    side: 'left' | 'right',
+    footTargetWorld: THREE.Vector3,
+    keepFlatAnkle: boolean,
+    customPoleLocal?: THREE.Vector3,
+  ) => {
     const isLeft = side === 'left';
-    const sideSign = isLeft ? 1 : -1;
+    const s = isLeft ? 1 : -1;
     const upper = bones[isLeft ? 'LeftUpLeg' : 'RightUpLeg'];
-    const lower = bones[isLeft ? 'LeftLeg' : 'RightLeg'];
-    const foot = bones[isLeft ? 'LeftFoot' : 'RightFoot'];
-    if (!upper || !lower || !hips) return;
+    const hips = bones.Hips;
+    if (!upper || !hips) return;
 
-    const targetArr = config.targets[isLeft ? 'leftFoot' : 'rightFoot'];
-    const targetWorld = new THREE.Vector3(
-      targetArr[0],
-      config.pinFeet ? FOOT_SOLE_HEIGHT : Math.max(FOOT_SOLE_HEIGHT, targetArr[1]),
-      targetArr[2],
-    );
-
-    // Knee bends forward and very slightly outward (anti-valgus)
-    const poleDir = new THREE.Vector3(0.14 * sideSign, 0.05, 0.99).normalize();
-
-    solveTwoBoneLimb({
+    const pole = customPoleLocal ?? new THREE.Vector3(0.14 * s, 0.05, 0.99).normalize();
+    const { upperEuler, hingeAngle } = solveTwoBoneLimbEuler({
       upperBone: upper,
-      lowerBone: lower,
       parentBone: hips,
-      targetWorld,
+      targetWorld: footTargetWorld,
       lowerRestLocal: REST_BONE_LOCAL[isLeft ? 'LeftLeg' : 'RightLeg'],
       effectorLocalOffset: REST_BONE_LOCAL[isLeft ? 'LeftFoot' : 'RightFoot'],
-      poleDirLocal: poleDir,
+      poleDirLocal: pole,
       hingeSign: 1,
       clampUpperEuler: (e) => {
         e.x = THREE.MathUtils.clamp(e.x, ROM_LIMITS.hipX[0], ROM_LIMITS.hipX[1]);
         e.y = THREE.MathUtils.clamp(e.y, ROM_LIMITS.hipY[0], ROM_LIMITS.hipY[1]);
-        const abd = e.z * sideSign;
-        e.z = THREE.MathUtils.clamp(abd, ROM_LIMITS.hipAbd[0], ROM_LIMITS.hipAbd[1]) * sideSign;
+        const abd = e.z * s;
+        e.z = THREE.MathUtils.clamp(abd, ROM_LIMITS.hipAbd[0], ROM_LIMITS.hipAbd[1]) * s;
       },
       clampHingeAngle: (a) => THREE.MathUtils.clamp(a, ROM_LIMITS.kneeX[0], ROM_LIMITS.kneeX[1]),
     });
 
-    if (foot) {
-      if (config.pinFeet || targetWorld.y <= FOOT_SOLE_HEIGHT + 0.02) {
-        // Keep foot flat on floor by counter-rotating accumulated pitch
-        const upEuler = new THREE.Euler().setFromQuaternion(upper.quaternion, 'XYZ');
-        const loEuler = new THREE.Euler().setFromQuaternion(lower.quaternion, 'XYZ');
-        const ankleX = THREE.MathUtils.clamp(
-          -(hipsPitchRad + upEuler.x + loEuler.x),
-          ROM_LIMITS.ankleX[0],
-          ROM_LIMITS.ankleX[1],
-        );
-        foot.quaternion.setFromEuler(new THREE.Euler(ankleX, 0, 0, 'XYZ'));
-      } else {
-        foot.quaternion.identity();
-      }
+    const hipFlexDeg = r2d(-upperEuler.x);
+    const kneeFlexDeg = r2d(hingeAngle);
+    const ankleDeg = keepFlatAnkle
+      ? THREE.MathUtils.clamp(
+          -(next.hipsPitchDeg - hipFlexDeg + kneeFlexDeg),
+          JOINT_DEG_LIMITS.leftAnkleDeg[0],
+          JOINT_DEG_LIMITS.leftAnkleDeg[1],
+        )
+      : isLeft
+        ? next.leftAnkleDeg
+        : next.rightAnkleDeg;
+
+    if (isLeft) {
+      next.leftHipFlexDeg = hipFlexDeg;
+      next.leftHipYawDeg = r2d(upperEuler.y);
+      next.leftHipAbdDeg = r2d(upperEuler.z);
+      next.leftKneeFlexDeg = kneeFlexDeg;
+      next.leftAnkleDeg = ankleDeg;
+    } else {
+      next.rightHipFlexDeg = hipFlexDeg;
+      next.rightHipYawDeg = r2d(-upperEuler.y);
+      next.rightHipAbdDeg = r2d(-upperEuler.z);
+      next.rightKneeFlexDeg = kneeFlexDeg;
+      next.rightAnkleDeg = ankleDeg;
     }
   };
 
-  solveArm('left');
-  solveArm('right');
-  solveLeg('left');
-  solveLeg('right');
+  if (handleId === 'leftHand' || handleId === 'rightHand') {
+    const side = handleId === 'leftHand' ? 'left' : 'right';
+    solveSingleArm(side, targetWorld);
+    if (mirrorMode) {
+      if (side === 'left') {
+        next.rightArmPitchDeg = next.leftArmPitchDeg;
+        next.rightArmYawDeg = next.leftArmYawDeg;
+        next.rightArmAbdDeg = next.leftArmAbdDeg;
+        next.rightElbowFlexDeg = next.leftElbowFlexDeg;
+      } else {
+        next.leftArmPitchDeg = next.rightArmPitchDeg;
+        next.leftArmYawDeg = next.rightArmYawDeg;
+        next.leftArmAbdDeg = next.rightArmAbdDeg;
+        next.leftElbowFlexDeg = next.rightElbowFlexDeg;
+      }
+    }
+  } else if (handleId === 'leftFoot' || handleId === 'rightFoot') {
+    const side = handleId === 'leftFoot' ? 'left' : 'right';
+    const clampedY = Math.max(FOOT_SOLE_HEIGHT, targetWorld.y);
+    if (clampedY > FOOT_SOLE_HEIGHT + 0.03) {
+      nextPinFeet = false;
+    }
+    const goal = new THREE.Vector3(
+      targetWorld.x,
+      nextPinFeet ? FOOT_SOLE_HEIGHT : clampedY,
+      targetWorld.z,
+    );
+    solveSingleLeg(side, goal, nextPinFeet);
+    if (mirrorMode) {
+      if (side === 'left') {
+        next.rightHipFlexDeg = next.leftHipFlexDeg;
+        next.rightHipYawDeg = next.leftHipYawDeg;
+        next.rightHipAbdDeg = next.leftHipAbdDeg;
+        next.rightKneeFlexDeg = next.leftKneeFlexDeg;
+        next.rightAnkleDeg = next.leftAnkleDeg;
+      } else {
+        next.leftHipFlexDeg = next.rightHipFlexDeg;
+        next.leftHipYawDeg = next.rightHipYawDeg;
+        next.leftHipAbdDeg = next.rightHipAbdDeg;
+        next.leftKneeFlexDeg = next.rightKneeFlexDeg;
+        next.leftAnkleDeg = next.rightAnkleDeg;
+      }
+    }
+  } else if (handleId === 'hips') {
+    // Remember current foot world positions before moving hips so pinned feet stay planted during squats!
+    const prevLeftFoot = getBoneWorldPosition(bones, 'LeftFoot');
+    const prevRightFoot = getBoneWorldPosition(bones, 'RightFoot');
 
-  if (rigRoot) {
-    rigRoot.updateMatrixWorld(true);
+    const rigRoot = bones.RigRoot;
+    if (rigRoot) {
+      rigRoot.updateWorldMatrix(true, false);
+      const invRoot = rigRoot.matrixWorld.clone().invert();
+      const hipsLocal = targetWorld.clone().applyMatrix4(invRoot);
+      next.hipsPos = [
+        THREE.MathUtils.clamp(hipsLocal.x, ROM_LIMITS.hipsPosX[0], ROM_LIMITS.hipsPosX[1]),
+        THREE.MathUtils.clamp(hipsLocal.y, ROM_LIMITS.hipsPosY[0], ROM_LIMITS.hipsPosY[1]),
+        THREE.MathUtils.clamp(hipsLocal.z, ROM_LIMITS.hipsPosZ[0], ROM_LIMITS.hipsPosZ[1]),
+      ];
+    }
+
+    if (nextPinFeet && Math.abs(next.rootPitchDeg) < 30 && Math.abs(next.rootRollDeg) < 30) {
+      applyJointPoseToSkeleton(bones, next);
+      solveSingleLeg(
+        'left',
+        new THREE.Vector3(prevLeftFoot.x, FOOT_SOLE_HEIGHT, prevLeftFoot.z),
+        true,
+      );
+      solveSingleLeg(
+        'right',
+        new THREE.Vector3(prevRightFoot.x, FOOT_SOLE_HEIGHT, prevRightFoot.z),
+        true,
+      );
+    }
+  } else if (handleId === 'chest') {
+    // Dragging the chest handle tilts the torso (hip hinge pitch + lateral roll) directly in 3D!
+    const rigRoot = bones.RigRoot;
+    const hipsPos = getBoneWorldPosition(bones, 'Hips');
+    const relWorld = targetWorld.clone().sub(hipsPos);
+    if (rigRoot) {
+      const invRootQ = new THREE.Quaternion();
+      rigRoot.getWorldQuaternion(invRootQ);
+      invRootQ.invert();
+      relWorld.applyQuaternion(invRootQ);
+    }
+    const pitchRad = Math.atan2(relWorld.z, Math.max(0.08, relWorld.y));
+    const rollRad = Math.atan2(-relWorld.x, Math.max(0.08, relWorld.y));
+    const prevHipsPitch = next.hipsPitchDeg;
+    next.hipsPitchDeg = THREE.MathUtils.clamp(
+      r2d(pitchRad),
+      JOINT_DEG_LIMITS.hipsPitchDeg[0],
+      JOINT_DEG_LIMITS.hipsPitchDeg[1],
+    );
+    next.spineRollDeg = THREE.MathUtils.clamp(
+      r2d(rollRad),
+      JOINT_DEG_LIMITS.spineRollDeg[0],
+      JOINT_DEG_LIMITS.spineRollDeg[1],
+    );
+
+    // If feet are pinned upright, counter-rotate thighs so feet remain planted while hinging!
+    if (nextPinFeet && Math.abs(next.rootPitchDeg) < 30 && Math.abs(next.rootRollDeg) < 30) {
+      const deltaPitch = next.hipsPitchDeg - prevHipsPitch;
+      next.leftHipFlexDeg = THREE.MathUtils.clamp(
+        next.leftHipFlexDeg + deltaPitch,
+        JOINT_DEG_LIMITS.leftHipFlexDeg[0],
+        JOINT_DEG_LIMITS.leftHipFlexDeg[1],
+      );
+      next.rightHipFlexDeg = THREE.MathUtils.clamp(
+        next.rightHipFlexDeg + deltaPitch,
+        JOINT_DEG_LIMITS.rightHipFlexDeg[0],
+        JOINT_DEG_LIMITS.rightHipFlexDeg[1],
+      );
+    }
+  } else if (handleId === 'leftElbow' || handleId === 'rightElbow') {
+    // Dragging elbow handle re-orients the arm bend plane (pole vector) while keeping hand near its current spot!
+    const side = handleId === 'leftElbow' ? 'left' : 'right';
+    const handWorld = getHandWorldPosition(bones, side);
+    const spine = bones.Spine;
+    const arm = bones[side === 'left' ? 'LeftArm' : 'RightArm'];
+    if (spine && arm) {
+      spine.updateWorldMatrix(true, false);
+      const invSpine = spine.matrixWorld.clone().invert();
+      const elbowInSpine = targetWorld.clone().applyMatrix4(invSpine);
+      const poleDir = elbowInSpine.sub(arm.position).normalize();
+      solveSingleArm(side, handWorld, poleDir);
+      if (mirrorMode) {
+        if (side === 'left') {
+          next.rightArmPitchDeg = next.leftArmPitchDeg;
+          next.rightArmYawDeg = next.leftArmYawDeg;
+          next.rightArmAbdDeg = next.leftArmAbdDeg;
+          next.rightElbowFlexDeg = next.leftElbowFlexDeg;
+        } else {
+          next.leftArmPitchDeg = next.rightArmPitchDeg;
+          next.leftArmYawDeg = next.rightArmYawDeg;
+          next.leftArmAbdDeg = next.rightArmAbdDeg;
+          next.leftElbowFlexDeg = next.rightElbowFlexDeg;
+        }
+      }
+    }
+  } else if (handleId === 'leftKnee' || handleId === 'rightKnee') {
+    // Dragging knee handle adjusts knee flare / hip abduction & rotation while keeping foot anchored!
+    const side = handleId === 'leftKnee' ? 'left' : 'right';
+    const footWorld = getBoneWorldPosition(bones, side === 'left' ? 'LeftFoot' : 'RightFoot');
+    const hips = bones.Hips;
+    const upLeg = bones[side === 'left' ? 'LeftUpLeg' : 'RightUpLeg'];
+    if (hips && upLeg) {
+      hips.updateWorldMatrix(true, false);
+      const invHips = hips.matrixWorld.clone().invert();
+      const kneeInHips = targetWorld.clone().applyMatrix4(invHips);
+      const poleDir = kneeInHips.sub(upLeg.position).normalize();
+      solveSingleLeg(side, footWorld, nextPinFeet, poleDir);
+      if (mirrorMode) {
+        if (side === 'left') {
+          next.rightHipFlexDeg = next.leftHipFlexDeg;
+          next.rightHipYawDeg = next.leftHipYawDeg;
+          next.rightHipAbdDeg = next.leftHipAbdDeg;
+          next.rightKneeFlexDeg = next.leftKneeFlexDeg;
+          next.rightAnkleDeg = next.leftAnkleDeg;
+        } else {
+          next.leftHipFlexDeg = next.rightHipFlexDeg;
+          next.leftHipYawDeg = next.rightHipYawDeg;
+          next.leftHipAbdDeg = next.rightHipAbdDeg;
+          next.leftKneeFlexDeg = next.rightKneeFlexDeg;
+          next.leftAnkleDeg = next.rightAnkleDeg;
+        }
+      }
+    }
   }
 
-  const achievedLeftHand = getHandWorldPosition(bones, 'left');
-  const achievedRightHand = getHandWorldPosition(bones, 'right');
-  const achievedLeftFoot = getBoneWorldPosition(bones, 'LeftFoot');
-  const achievedRightFoot = getBoneWorldPosition(bones, 'RightFoot');
-  const achievedHips = getBoneWorldPosition(bones, 'Hips');
-
-  return {
-    leftHand: [achievedLeftHand.x, achievedLeftHand.y, achievedLeftHand.z],
-    rightHand: [achievedRightHand.x, achievedRightHand.y, achievedRightHand.z],
-    leftFoot: [achievedLeftFoot.x, achievedLeftFoot.y, achievedLeftFoot.z],
-    rightFoot: [achievedRightFoot.x, achievedRightFoot.y, achievedRightFoot.z],
-    hips: [achievedHips.x, achievedHips.y, achievedHips.z],
-  };
+  return { jointPose: clampJointPose(next), pinFeet: nextPinFeet };
 }

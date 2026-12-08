@@ -20,7 +20,25 @@ export type WeightDisplayMode = 'static' | 'dynamic';
 
 export type LoadPointId = 'both_hands' | 'left_hand' | 'right_hand' | 'shoulders' | 'pelvis';
 
-export type IkHandleId = 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot' | 'hips';
+export type BodyPosturePreset =
+  | 'standing'
+  | 'seated'
+  | 'squat'
+  | 'supine'
+  | 'prone'
+  | 'side_lying';
+
+export type IkHandleId =
+  | 'leftHand'
+  | 'rightHand'
+  | 'leftFoot'
+  | 'rightFoot'
+  | 'hips'
+  | 'chest'
+  | 'leftElbow'
+  | 'rightElbow'
+  | 'leftKnee'
+  | 'rightKnee';
 
 export type Vec3Tuple = [number, number, number];
 
@@ -131,12 +149,66 @@ export interface LiveMuscleActivation {
   actionLabel: string;
 }
 
+/**
+ * Complete unified 14-bone joint angle representation (degrees) + whole-body root posture.
+ * Supports standing, seated, deep squat, supine (lying on back), prone (lying face-down),
+ * and side-lying postures with seamless IK drag writeback and exact FK fine sliders.
+ */
+export interface JointPoseAngles {
+  // Whole-body root orientation & floor offset (enables prone/supine/side-lying/seated)
+  rootPos: Vec3Tuple;
+  rootPitchDeg: number; // +90 = prone (趴下), -90 = supine (仰躺)
+  rootYawDeg: number;
+  rootRollDeg: number; // ±90 = side-lying (侧卧)
+
+  // Pelvis position (local to RigRoot) & orientation
+  hipsPos: Vec3Tuple;
+  hipsPitchDeg: number; // + = forward hip hinge
+  hipsYawDeg: number;
+  hipsRollDeg: number;
+
+  // Spine (lumbar/thoracic)
+  spinePitchDeg: number;
+  spineYawDeg: number;
+  spineRollDeg: number;
+
+  // Neck / Head
+  neckPitchDeg: number;
+  neckYawDeg: number;
+  neckRollDeg: number;
+
+  // Left & Right Upper Limb (Arm X=flex/ext, Y=int/ext rot, Z=abd/add; ForeArm X=elbow flex)
+  leftArmPitchDeg: number;
+  leftArmYawDeg: number;
+  leftArmAbdDeg: number; // canonical abduction (+ = outward/upward for BOTH sides!)
+  leftElbowFlexDeg: number; // canonical flexion 0..140 (+ = bent!)
+
+  rightArmPitchDeg: number;
+  rightArmYawDeg: number;
+  rightArmAbdDeg: number;
+  rightElbowFlexDeg: number;
+
+  // Left & Right Lower Limb (UpLeg X=flex/ext, Y=rot, Z=abd; Leg X=knee flex; Foot X=ankle)
+  leftHipFlexDeg: number; // canonical hip flexion (-35 ext .. +125 flex)
+  leftHipYawDeg: number;
+  leftHipAbdDeg: number; // canonical hip abduction (-18 add .. +50 abd)
+  leftKneeFlexDeg: number; // canonical knee flexion 0..138 (+ = bent!)
+  leftAnkleDeg: number; // -38 dorsiflex .. +55 plantarflex
+
+  rightHipFlexDeg: number;
+  rightHipYawDeg: number;
+  rightHipAbdDeg: number;
+  rightKneeFlexDeg: number;
+  rightAnkleDeg: number;
+}
+
+export type JointAngleKey = Exclude<keyof JointPoseAngles, 'rootPos' | 'hipsPos'>;
+
 export interface FreePoseConfig {
-  targets: Record<IkHandleId, Vec3Tuple>;
-  torsoPitchDeg: number;
-  spineFlexDeg: number;
+  jointPose: JointPoseAngles;
   mirrorMode: boolean;
   pinFeet: boolean;
+  showMidLimbHandles: boolean;
   loadPoint: LoadPointId;
   forceDirection: Vec3Tuple;
 }

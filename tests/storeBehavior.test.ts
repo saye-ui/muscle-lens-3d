@@ -50,18 +50,35 @@ describe('useAppStore superficial peel & selection behavior', () => {
     expect(useAppStore.getState().peelSuperficial).toBe(false);
   });
 
-  it('mirrors hand IK targets when mirrorMode is enabled and unlocks pinFeet when lifting a foot', () => {
+  it('mirrors fine joint angles and IK drags when mirrorMode is on, and allows unilateral editing when off', () => {
     useAppStore.getState().setAppMode('free_pose');
     expect(useAppStore.getState().appMode).toBe('free_pose');
     expect(useAppStore.getState().isPlaying).toBe(false);
 
     useAppStore.getState().setMirrorMode(true);
-    useAppStore.getState().updateIkTarget('leftHand', [0.32, 1.35, 0.25]);
-    expect(useAppStore.getState().freePose.targets.rightHand).toEqual([-0.32, 1.35, 0.25]);
+    useAppStore.getState().setJointAngle('leftElbowFlexDeg', 85);
+    expect(useAppStore.getState().freePose.jointPose.rightElbowFlexDeg).toBe(85);
 
-    useAppStore.getState().setPinFeet(true);
-    useAppStore.getState().updateIkTarget('leftFoot', [0.15, 0.35, 0.2]);
+    useAppStore.getState().nudgeJointAngle('leftElbowFlexDeg', 5);
+    expect(useAppStore.getState().freePose.jointPose.leftElbowFlexDeg).toBe(90);
+    expect(useAppStore.getState().freePose.jointPose.rightElbowFlexDeg).toBe(90);
+
+    // Disable mirror -> adjust only right elbow independently
+    useAppStore.getState().setMirrorMode(false);
+    useAppStore.getState().setJointAngle('rightElbowFlexDeg', 20);
+    expect(useAppStore.getState().freePose.jointPose.leftElbowFlexDeg).toBe(90);
+    expect(useAppStore.getState().freePose.jointPose.rightElbowFlexDeg).toBe(20);
+
+    // Body posture preset switching (supine / prone / seated)
+    useAppStore.getState().applyBodyPosturePreset('supine');
+    expect(useAppStore.getState().freePose.jointPose.rootPitchDeg).toBe(-90);
     expect(useAppStore.getState().freePose.pinFeet).toBe(false);
-    expect(useAppStore.getState().freePose.targets.rightFoot).toEqual([-0.15, 0.35, 0.2]);
+
+    useAppStore.getState().applyBodyPosturePreset('prone');
+    expect(useAppStore.getState().freePose.jointPose.rootPitchDeg).toBeGreaterThan(70);
+
+    useAppStore.getState().applyBodyPosturePreset('seated');
+    expect(useAppStore.getState().freePose.jointPose.leftHipFlexDeg).toBeGreaterThan(80);
+    expect(useAppStore.getState().freePose.jointPose.leftKneeFlexDeg).toBeGreaterThan(80);
   });
 });
