@@ -30,6 +30,7 @@ import type {
   LiveMuscleStretch,
   Vec3Tuple,
 } from '../../types/anatomy';
+import { LineOfPullOverlay } from './LineOfPullOverlay';
 import { PoseGizmos } from './PoseGizmos';
 
 const MAIN_MODEL_URL = '/models/human_muscles_v1.glb';
@@ -251,9 +252,9 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
 
       const activePhase = getPhaseAtProgress(exercise, phase);
 
-      if (latestState.analysisViewMode === 'stretch') {
-        liveStretches = computeMuscleStretches(bones);
-      }
+      // Always evaluate lightweight 25-anchor stretch so GPU volume-preserving muscle bulge stays live in both views
+      liveStretches = computeMuscleStretches(bones);
+
       if (latestState.weightDisplayMode === 'dynamic') {
         liveActivations = estimatePresetDynamicActivation(
           exercise,
@@ -276,6 +277,7 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
         peelSuperficial: latestState.peelSuperficial,
         inactiveOpacity: latestState.inactiveOpacity,
         pulseFactor,
+        bulgeIntensity: latestState.bulgeIntensity,
         analysisViewMode: latestState.analysisViewMode,
         liveActivations,
         liveStretches,
@@ -304,6 +306,7 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
         peelSuperficial: latestState.peelSuperficial,
         inactiveOpacity: latestState.inactiveOpacity,
         pulseFactor: 0.35,
+        bulgeIntensity: latestState.bulgeIntensity,
         analysisViewMode: latestState.analysisViewMode,
         liveActivations,
         liveStretches,
@@ -413,6 +416,7 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
         />
       )}
 
+      <LineOfPullOverlay bonesRef={bonesRef} />
       <PoseGizmos
         bonesRef={bonesRef}
         achievedHandlesRef={achievedHandlesRef}

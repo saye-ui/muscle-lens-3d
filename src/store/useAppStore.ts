@@ -83,6 +83,8 @@ interface AppState {
   peelSuperficial: boolean;
   autoPeeledForDeep: boolean;
   inactiveOpacity: number;
+  showLineOfPull: boolean;
+  bulgeIntensity: number;
 
   // Camera
   cameraPreset: CameraPreset;
@@ -121,6 +123,8 @@ interface AppState {
   setHideInactiveMuscles: (hide: boolean) => void;
   setPeelSuperficial: (peel: boolean) => void;
   setInactiveOpacity: (opacity: number) => void;
+  setShowLineOfPull: (show: boolean) => void;
+  setBulgeIntensity: (intensity: number) => void;
 
   setCameraPreset: (preset: CameraPreset) => void;
   setValidationReport: (report: MeshValidationReport) => void;
@@ -179,6 +183,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   peelSuperficial: false,
   autoPeeledForDeep: false,
   inactiveOpacity: 0.18,
+  showLineOfPull: true,
+  bulgeIntensity: 1.0,
 
   cameraPreset: initialExercise.defaultCamera,
   cameraRequestNonce: 0,
@@ -346,6 +352,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   setInactiveOpacity: (opacity) => {
     const clamped = clamp(opacity, 0, 0.45);
     set({ inactiveOpacity: clamped });
+  },
+
+  setShowLineOfPull: (showLineOfPull) => set({ showLineOfPull }),
+
+  setBulgeIntensity: (intensity) => {
+    const clamped = clamp(intensity, 0, 1.8);
+    set({ bulgeIntensity: clamped });
   },
 
   setCameraPreset: (preset) =>

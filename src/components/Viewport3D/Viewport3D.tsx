@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { EyeOff, Bone, Layers, X, Loader2, AlertTriangle, Filter } from 'lucide-react';
+import { EyeOff, Bone, Layers, X, Loader2, AlertTriangle, Filter, MoveUpRight } from 'lucide-react';
 import { getExerciseById, MUSCLE_BY_ID, ROLE_SPECS } from '../../data/catalog';
 import { useAppStore } from '../../store/useAppStore';
 import type { CameraPreset } from '../../types/anatomy';
@@ -43,6 +43,7 @@ export function Viewport3D() {
   const currentExerciseId = useAppStore((s) => s.currentExerciseId);
   const selectedMuscleId = useAppStore((s) => s.selectedMuscleId);
   const showSkeleton = useAppStore((s) => s.showSkeleton);
+  const showLineOfPull = useAppStore((s) => s.showLineOfPull);
   const hideInactiveMuscles = useAppStore((s) => s.hideInactiveMuscles);
   const peelSuperficial = useAppStore((s) => s.peelSuperficial);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
@@ -51,6 +52,7 @@ export function Viewport3D() {
 
   const setCameraPreset = useAppStore((s) => s.setCameraPreset);
   const setShowSkeleton = useAppStore((s) => s.setShowSkeleton);
+  const setShowLineOfPull = useAppStore((s) => s.setShowLineOfPull);
   const setHideInactiveMuscles = useAppStore((s) => s.setHideInactiveMuscles);
   const setPeelSuperficial = useAppStore((s) => s.setPeelSuperficial);
   const selectMuscle = useAppStore((s) => s.selectMuscle);
@@ -129,6 +131,20 @@ export function Viewport3D() {
           </button>
           <span className="text-slate-700">|</span>
           <button
+            id="toggle-line-of-pull-btn"
+            type="button"
+            onClick={() => setShowLineOfPull(!showLineOfPull)}
+            aria-pressed={showLineOfPull}
+            title="显示肌肉起止点 3D 肌力牵引线（止点向起点收缩拉动骨骼的方向）"
+            className={`flex items-center gap-1.5 font-medium transition ${
+              showLineOfPull ? 'text-amber-300' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <MoveUpRight className="w-3.5 h-3.5" />
+            <span>肌力线</span>
+          </button>
+          <span className="text-slate-700">|</span>
+          <button
             id="toggle-peel-superficial-btn"
             type="button"
             onClick={() => setPeelSuperficial(!peelSuperficial)}
@@ -160,25 +176,42 @@ export function Viewport3D() {
         </div>
       </div>
 
-      {/* Stretch View Color Legend Badge */}
-      {analysisViewMode === 'stretch' && !selectedMuscle && (
-        <div className="absolute top-16 left-3 glass-hud rounded-lg px-2.5 py-1.5 flex items-center gap-3 text-[11px] text-slate-200 z-10">
-          <span className="flex items-center gap-1.5">
-            <i className="w-2 h-2 rounded-full bg-sky-400 inline-block" />
-            <span>被拉伸 (&gt;+6%)</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <i className="w-2 h-2 rounded-full bg-orange-500 inline-block" />
-            <span>处于缩短位 (&lt;-6%)</span>
-          </span>
-        </div>
-      )}
+      {/* View Legends (Stretch Legend / Line of Pull Legend / Peel Indicator) */}
+      {!selectedMuscle && (
+        <div className="absolute top-16 left-3 flex flex-col items-start gap-1.5 z-10 pointer-events-none">
+          {analysisViewMode === 'stretch' && (
+            <div className="glass-hud rounded-lg px-2.5 py-1 flex items-center gap-3 text-[11px] text-slate-200">
+              <span className="flex items-center gap-1.5">
+                <i className="w-2 h-2 rounded-full bg-sky-400 inline-block" />
+                <span>被拉伸 (&gt;+6%)</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <i className="w-2 h-2 rounded-full bg-orange-500 inline-block" />
+                <span>处于缩短位 (&lt;-6%)</span>
+              </span>
+            </div>
+          )}
 
-      {/* Superficial Peel Active Indicator */}
-      {peelSuperficial && !selectedMuscle && analysisViewMode !== 'stretch' && (
-        <div className="absolute top-16 left-3 glass-hud rounded-lg px-2.5 py-1 flex items-center gap-1.5 text-[11px] text-sky-300 z-10">
-          <Layers className="w-3.5 h-3.5 shrink-0" />
-          <span>表层已剥离（可直接点选深层肌群）</span>
+          {showLineOfPull && (
+            <div className="glass-hud rounded-lg px-2.5 py-1 flex items-center gap-2.5 text-[11px] text-slate-200">
+              <span className="flex items-center gap-1">
+                <i className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+                <span>起点(固定)</span>
+              </span>
+              <span className="flex items-center gap-1">
+                <i className="w-2 h-2 rounded-full bg-sky-400 inline-block" />
+                <span>止点(牵拉端)</span>
+              </span>
+              <span className="text-amber-300/90 hidden sm:inline">▸ 箭头指向收缩拉动方向</span>
+            </div>
+          )}
+
+          {peelSuperficial && analysisViewMode !== 'stretch' && (
+            <div className="glass-hud rounded-lg px-2.5 py-1 flex items-center gap-1.5 text-[11px] text-sky-300">
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span>表层已剥离（可直接点选深层肌群）</span>
+            </div>
+          )}
         </div>
       )}
 

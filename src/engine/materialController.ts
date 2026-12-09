@@ -9,6 +9,7 @@ import type {
   MuscleRole,
 } from '../types/anatomy';
 import type { IndexedAnatomyScene } from './meshValidator';
+import { computeMuscleBulgeMeters, type BulgeUniformHandle } from './muscleDeformer';
 
 export interface MaterialSyncParams {
   exercise: ExerciseDefinition;
@@ -21,6 +22,7 @@ export interface MaterialSyncParams {
   peelSuperficial: boolean;
   inactiveOpacity: number;
   pulseFactor: number;
+  bulgeIntensity?: number;
   analysisViewMode?: AnalysisViewMode;
   liveActivations?: LiveMuscleActivation[];
   liveStretches?: LiveMuscleStretch[];
@@ -93,6 +95,7 @@ export function syncAnatomyMaterials(
     peelSuperficial,
     inactiveOpacity,
     pulseFactor,
+    bulgeIntensity = 1.0,
     analysisViewMode = 'activation',
     liveActivations,
     liveStretches,
@@ -143,8 +146,22 @@ export function syncAnatomyMaterials(
     const stretch = stretchById.get(muscleId);
     const isFocused = hoveredMuscleId === muscleId || selectedMuscleId === muscleId;
 
+    const bulgeMeters = computeMuscleBulgeMeters({
+      muscleId,
+      strain: stretch?.strain ?? 0,
+      activationWeight: activation?.weight ?? 0,
+      role: activation?.role ?? null,
+      contractionType,
+      bulgeIntensity,
+    });
+    const tautBonus = Math.max(0, bulgeMeters / 0.015) * 0.12;
+
     for (const mesh of meshes) {
       const mat = mesh.material as THREE.MeshStandardMaterial;
+      const bulgeUniform = mat.userData.bulgeUniform as BulgeUniformHandle | undefined;
+      if (bulgeUniform) {
+        bulgeUniform.value = bulgeMeters;
+      }
 
       // Superficial peel mode: fade superficial muscles into a 6% ghost silhouette & allow raycast passthrough
       if (peelSuperficial && isSuperficial) {
@@ -171,7 +188,7 @@ export function syncAnatomyMaterials(
           mat.color.copy(isStretched ? STRETCH_COLOR : SHORTEN_COLOR);
           mat.emissive.copy(isStretched ? STRETCH_EMISSIVE : SHORTEN_EMISSIVE);
           mat.emissiveIntensity = isFocused ? 0.95 : 0.2 + intensity * 0.58;
-          mat.roughness = 0.36;
+          mat.roughness = Math.max(0.24, 0.38 - tautBonus);
           mat.metalness = 0.08;
           applyTransparency(mat, false, 1.0, true);
         } else if (hideInactiveMuscles) {
@@ -200,8 +217,9 @@ export function syncAnatomyMaterials(
         mesh.userData.raycastDisabled = false;
         mat.color.copy(palette.color);
         mat.emissive.copy(palette.emissive);
-        mat.roughness = 0.36;
-        mat.metalness = 0.1;
+        // Contracting muscles tighten subtly under studio rim lighting
+        mat.roughness = Math.max(0.24, 0.38 - tautBonus);
+        mat.metalness = 0.1 + tautBonus * 0.3;
 
         const weightIntensity = Math.min(1, activation.weight / 40);
         if (isFocused) {

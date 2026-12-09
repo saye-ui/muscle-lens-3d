@@ -41,6 +41,7 @@ export function InfoPanel() {
   const boneOpacity = useAppStore((s) => s.boneOpacity);
   const hideInactiveMuscles = useAppStore((s) => s.hideInactiveMuscles);
   const inactiveOpacity = useAppStore((s) => s.inactiveOpacity);
+  const bulgeIntensity = useAppStore((s) => s.bulgeIntensity);
   const liveActivations = useAppStore((s) => s.liveActivations);
   const liveStretches = useAppStore((s) => s.liveStretches);
 
@@ -50,12 +51,14 @@ export function InfoPanel() {
   const selectMuscle = useAppStore((s) => s.selectMuscle);
   const setBoneOpacity = useAppStore((s) => s.setBoneOpacity);
   const setInactiveOpacity = useAppStore((s) => s.setInactiveOpacity);
+  const setBulgeIntensity = useAppStore((s) => s.setBulgeIntensity);
 
   const exercise = getExerciseById(currentExerciseId);
   const currentPhase =
     exercise.phases.find((p) => p.id === activePhaseId) ?? exercise.phases[0]!;
   const boneOpacityPercent = Math.round(boneOpacity * 100);
   const opacityPercent = Math.round(inactiveOpacity * 100);
+  const bulgePercent = Math.round(bulgeIntensity * 100);
 
   // Build active display rows based on mode (Preset Static vs Preset Dynamic vs Free Pose Torque)
   const useLiveRows =
@@ -423,8 +426,31 @@ export function InfoPanel() {
           </div>
         )}
 
-        {/* Opacity Sliders & Scientific Disclaimer */}
+        {/* Opacity & Muscle Bulge Sliders & Scientific Disclaimer */}
         <div className="pt-3.5 border-t border-slate-800/80 space-y-3">
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <label
+              htmlFor="muscle-bulge-slider"
+              className="font-medium text-slate-300"
+              title="体积守恒肌腹形变：缩短发力时肌腹鼓胀出峰，拉长时泊松效应收细拉平（设为 0% 可对比传统蒙皮）"
+            >
+              肌腹收缩形变
+            </label>
+            <input
+              id="muscle-bulge-slider"
+              type="range"
+              min={0}
+              max={180}
+              step={10}
+              value={bulgePercent}
+              onChange={(e) => setBulgeIntensity(Number(e.target.value) / 100)}
+              className="studio-range w-32"
+            />
+            <span className="font-mono text-slate-300 w-9 text-right tabular-nums">
+              {bulgePercent === 0 ? '关闭' : `${bulgePercent}%`}
+            </span>
+          </div>
+
           <div className="flex items-center justify-between gap-3 text-xs">
             <label
               htmlFor="bone-opacity-slider"

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { MeshValidationReport } from '../types/anatomy';
+import { attachMuscleBellyAttribute, installBulgeShaderOnMaterial } from './muscleDeformer';
 
 export interface IndexedAnatomyScene {
   muscleMeshesById: Map<string, THREE.Mesh[]>;
@@ -63,11 +64,12 @@ export function indexAndValidateScene(
     }
 
     // Isolate MeshStandardMaterial per mesh so per-muscle heatmap/transparency updates never leak.
-    obj.material = new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshStandardMaterial({
       color: 0x94a3b8,
       roughness: 0.44,
       metalness: 0.08,
     });
+    obj.material = mat;
 
     const name = obj.name || obj.parent?.name || '';
 
@@ -81,8 +83,13 @@ export function indexAndValidateScene(
 
     const muscleId = parseMuscleIdFromMeshName(name, knownSet);
     if (muscleId) {
+      const side: 'l' | 'r' = name.trim().toLowerCase().endsWith('_r') ? 'r' : 'l';
+      attachMuscleBellyAttribute(obj, muscleId, side);
+      installBulgeShaderOnMaterial(mat);
+
       obj.userData.anatomyKind = 'muscle';
       obj.userData.muscleId = muscleId;
+      obj.userData.muscleSide = side;
       obj.userData.raycastDisabled = false;
       const list = muscleMeshesById.get(muscleId);
       if (list) {
