@@ -101,12 +101,12 @@
       "latissimus[\\s._-]*dorsi"
     ],
     "trapezius_upper": [
-      "(descending|upper|superior)[\\s._-]*part[\\s._-]*of[\\s._-]*trapezius",
-      "trapezius[\\s._-]*(upper|descending|superior)"
+      "(ascending|upper|superior)[\\s._-]*part[\\s._-]*of[\\s._-]*trapezius",
+      "trapezius[\\s._-]*(upper|superior)"
     ],
     "trapezius_mid_lower": [
-      "(transverse|ascending|middle|lower|inferior)[\\s._-]*part[\\s._-]*of[\\s._-]*trapezius",
-      "trapezius[\\s._-]*(middle|transverse|lower|ascending|inferior)",
+      "(transverse|descending|middle|lower|inferior)[\\s._-]*part[\\s._-]*of[\\s._-]*trapezius",
+      "trapezius[\\s._-]*(middle|transverse|lower|inferior)",
       "rhomboid[\\s._-]*(major|minor)"
     ],
     "teres_major": [

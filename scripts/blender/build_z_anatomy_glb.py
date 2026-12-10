@@ -296,28 +296,25 @@ def assign_muscle_weights(mesh_obj, muscle_id, side, joints):
             set_weights(idx, [("Spine", 1.0 - w_arm), (arm, w_arm)])
 
         elif muscle_id == "deltoid_posterior":
-            # Scapular spine origin stays on Spine; smoothly reaches full 1.0 Arm on upper humeral shaft
-            # so deltoid tuberosity stays 100% glued to humerus during overhead elevation & bench press.
-            orig = Vector((s * abs(sh.x) * 0.48, sh.y + 0.07, sh.z + 0.02))
-            hum_mid = Vector((s * abs(sh.x) * 1.12, sh.y + 0.01, sh.z - 0.070))
+            # Full-length smooth transition from medial scapular spine (Spine) to humeral tuberosity (1.0 Arm).
+            orig = Vector((s * abs(sh.x) * 0.45, sh.y + 0.07, sh.z + 0.025))
+            hum_mid = Vector((s * abs(sh.x) * 1.18, sh.y + 0.01, sh.z - 0.085))
             axis = hum_mid - orig
             u = max(0.0, min(1.0, (p - orig).dot(axis) / max(1e-5, axis.length_squared)))
-            w_arm = smoothstep(0.05, 0.92, u)
+            w_arm = smoothstep(0.04, 0.94, u) * 0.96
             set_weights(idx, [(arm, w_arm), ("Spine", 1.0 - w_arm)])
 
         elif muscle_id == "deltoid_anterior":
-            # Lateral clavicle origin stays on Spine; reaches full 1.0 Arm by upper humeral shaft
-            # (eliminates LBS sagging pouch below armpit at 130 deg overhead press).
-            orig = Vector((s * abs(sh.x) * 0.54, sh.y - 0.06, sh.z + 0.04))
-            hum_mid = Vector((s * abs(sh.x) * 1.08, sh.y - 0.02, sh.z - 0.055))
+            # Clavicular origin stays 100% on Spine; reaches full 1.0 Arm by upper humeral shaft.
+            orig = Vector((s * abs(sh.x) * 0.62, sh.y - 0.06, sh.z + 0.045))
+            hum_mid = Vector((s * abs(sh.x) * 1.10, sh.y - 0.02, sh.z - 0.055))
             axis = hum_mid - orig
             u = max(0.0, min(1.0, (p - orig).dot(axis) / max(1e-5, axis.length_squared)))
-            w_arm = smoothstep(0.06, 0.88, u)
+            w_arm = smoothstep(0.14, 0.88, u)
             set_weights(idx, [(arm, w_arm), ("Spine", 1.0 - w_arm)])
 
         elif muscle_id == "deltoid_lateral":
-            # Acromial origin stays on Spine; transitions cleanly over the superior shoulder cap
-            # to full 1.0 Arm before the mid-humerus so the entire humeral belly lifts with the arm.
+            # Acromial origin stays 100% on Spine; transitions over superior shoulder cap to full 1.0 Arm on humerus.
             w_arm = smoothstep(sh.z + 0.032, sh.z - 0.050, p.z)
             set_weights(idx, [(arm, w_arm), ("Spine", 1.0 - w_arm)])
 
@@ -327,20 +324,38 @@ def assign_muscle_weights(mesh_obj, muscle_id, side, joints):
             w_arm = lat_x * 0.40
             set_weights(idx, [("Spine", 1.0 - w_arm), (arm, w_arm)])
 
-        elif muscle_id in ("biceps_brachii", "brachialis", "triceps_brachii"):
-            # Wide smooth transition across elbow (11cm) and shoulder (10cm) to prevent pinch collapse
-            fore_t = smoothstep(el.z + 0.055, el.z - 0.050, p.z) * 0.90
-            spine_t = smoothstep(sh.z - 0.045, sh.z + 0.050, p.z) * 0.55
+        elif muscle_id == "biceps_brachii":
+            # Proximal supraglenoid/coracoid tendons stay anchored on Spine; distal radial tuberosity reaches full 1.0 ForeArm.
+            fore_t = smoothstep(el.z + 0.045, el.z - 0.035, p.z)
+            spine_t = smoothstep(sh.z - 0.035, sh.z + 0.030, p.z) * 0.85
             w_arm = max(0.0, 1.0 - fore_t - spine_t)
             set_weights(idx, [(arm, w_arm), (fore, fore_t), ("Spine", spine_t)])
 
-        elif muscle_id in ("forearm_flexors", "forearm_extensors"):
-            # Proximal humeral origins (brachioradialis / supracondylar ridge) smoothly reach 1.0 Arm over 14cm band
-            arm_t = smoothstep(el.z - 0.075, el.z + 0.065, p.z)
+        elif muscle_id == "brachialis":
+            # Pure mid-humerus to ulnar tuberosity flexor (never crosses shoulder); distal tip reaches 1.0 ForeArm.
+            fore_t = smoothstep(el.z + 0.045, el.z - 0.035, p.z)
+            set_weights(idx, [(arm, 1.0 - fore_t), (fore, fore_t)])
+
+        elif muscle_id == "triceps_brachii":
+            # Wide 12cm smooth distal olecranon taper reaches 0.88 ForeArm cleanly without tearing at 115 deg curl.
+            fore_t = smoothstep(el.z + 0.110, el.z - 0.015, p.z) * 0.88
+            spine_t = smoothstep(sh.z - 0.045, sh.z + 0.015, p.z) * 0.45
+            w_arm = max(0.0, 1.0 - fore_t - spine_t)
+            set_weights(idx, [(arm, w_arm), (fore, fore_t), ("Spine", spine_t)])
+
+        elif muscle_id == "forearm_flexors":
+            # Medial epicondyle origin (Y=1.196, 2.8cm above elbow) reaches full 1.0 Arm; forearm belly 1.0 ForeArm.
+            arm_t = smoothstep(el.z - 0.055, el.z + 0.025, p.z)
+            set_weights(idx, [(fore, 1.0 - arm_t), (arm, arm_t)])
+
+        elif muscle_id == "forearm_extensors":
+            # Proximal humeral origins (brachioradialis / lateral supracondylar ridge) reach full 1.0 Arm smoothly.
+            arm_t = smoothstep(el.z - 0.070, el.z + 0.055, p.z)
             set_weights(idx, [(fore, 1.0 - arm_t), (arm, arm_t)])
 
         elif muscle_id == "trapezius_upper":
-            nk_t = smoothstep(nk.z - 0.05, nk.z + 0.08, p.z) * 0.65
+            # True upper trapezius (occiput/cervical Y=1.42..1.678): upper cervical fibers follow Neck, lower shoulder edge stays on Spine.
+            nk_t = smoothstep(nk.z - 0.05, nk.z + 0.07, p.z) * 0.85
             set_weights(idx, [("Spine", 1.0 - nk_t), ("Neck", nk_t)])
 
         elif muscle_id in ("trapezius_mid_lower", "serratus_anterior"):
@@ -351,23 +366,46 @@ def assign_muscle_weights(mesh_obj, muscle_id, side, joints):
             sp_t = smoothstep(sp.z - 0.08, sp.z + 0.14, p.z)
             set_weights(idx, [("Spine", sp_t), ("Hips", 1.0 - sp_t)])
 
-        elif muscle_id in ("gluteus_maximus", "gluteus_medius"):
-            # Wide monotonic iliac-to-femoral transition (22cm) to prevent 2.38x deep-squat tearing
-            leg_t = smoothstep(hp.z + 0.08, hp.z - 0.14, p.z) * 0.72
+        elif muscle_id == "gluteus_maximus":
+            # Iliac/sacral origin stays 100% Hips; lower femoral gluteal tuberosity reaches 0.92 UpLeg so thigh flexion tracks cleanly.
+            leg_t = smoothstep(hp.z + 0.06, hp.z - 0.15, p.z) * 0.92
             set_weights(idx, [("Hips", 1.0 - leg_t), (up_leg, leg_t)])
 
-        elif muscle_id in ("quadriceps", "hamstrings", "adductors"):
-            # Wide smooth hip (14cm) and knee (12cm) blends to prevent popliteal fold collapse
-            hip_t = smoothstep(hp.z - 0.08, hp.z + 0.06, p.z) * 0.70
-            knee_t = smoothstep(kn.z + 0.075, kn.z - 0.055, p.z) * 0.80
-            w_upleg = max(0.05, 1.0 - hip_t - knee_t)
+        elif muscle_id == "gluteus_medius":
+            # Runs diagonally from iliac crest (high-medial) to femoral greater trochanter (low-lateral).
+            orig = Vector((s * 0.085, hp.y, hp.z + 0.11))
+            ins = Vector((s * 0.162, hp.y, hp.z - 0.035))
+            axis = ins - orig
+            u = max(0.0, min(1.0, (p - orig).dot(axis) / max(1e-5, axis.length_squared)))
+            leg_t = smoothstep(0.22, 0.95, u) * 0.92
+            set_weights(idx, [("Hips", 1.0 - leg_t), (up_leg, leg_t)])
+
+        elif muscle_id == "quadriceps":
+            # Rectus femoris ASIS origin anchors on Hips; patellar/tibial tuberosity below knee reaches full 1.0 Leg.
+            hip_t = smoothstep(hp.z - 0.06, hp.z + 0.055, p.z) * 0.92
+            knee_t = smoothstep(kn.z + 0.065, kn.z - 0.050, p.z)
+            w_upleg = max(0.0, 1.0 - hip_t - knee_t)
+            set_weights(idx, [(up_leg, w_upleg), ("Hips", hip_t), (leg, knee_t)])
+
+        elif muscle_id == "hamstrings":
+            # Wide 22cm smooth upper-thigh-to-ischium blend (prevents deep squat/RDL tearing) + full 1.0 Leg distal tendons.
+            hip_t = smoothstep(hp.z - 0.26, hp.z - 0.04, p.z) * 0.72
+            knee_t = smoothstep(kn.z + 0.075, kn.z - 0.055, p.z)
+            w_upleg = max(0.0, 1.0 - hip_t - knee_t)
+            set_weights(idx, [(up_leg, w_upleg), ("Hips", hip_t), (leg, knee_t)])
+
+        elif muscle_id == "adductors":
+            # Wide 22cm pubic-to-femoral transition + full 1.0 Leg distal gracilis insertion.
+            hip_t = smoothstep(hp.z - 0.21, hp.z + 0.01, p.z) * 0.72
+            knee_t = smoothstep(kn.z + 0.075, kn.z - 0.055, p.z)
+            w_upleg = max(0.0, 1.0 - hip_t - knee_t)
             set_weights(idx, [(up_leg, w_upleg), ("Hips", hip_t), (leg, knee_t)])
 
         elif muscle_id == "calves":
-            # Wide smooth femoral-head knee blend & calcaneal Achilles ankle blend
-            upleg_t = smoothstep(kn.z - 0.05, kn.z + 0.07, p.z) * 0.60
-            foot_t = smoothstep(an.z + 0.065, an.z - 0.035, p.z) * 0.80
-            w_leg = max(0.05, 1.0 - upleg_t - foot_t)
+            # Wide 14cm femoral-head knee blend & 12cm Achilles ankle blend.
+            upleg_t = smoothstep(kn.z - 0.065, kn.z + 0.075, p.z) * 0.78
+            foot_t = smoothstep(an.z + 0.170, an.z + 0.050, p.z) * 0.62
+            w_leg = max(0.0, 1.0 - upleg_t - foot_t)
             set_weights(idx, [(leg, w_leg), (up_leg, upleg_t), (foot, foot_t)])
 
         else:
