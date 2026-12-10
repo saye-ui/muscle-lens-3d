@@ -296,30 +296,29 @@ def assign_muscle_weights(mesh_obj, muscle_id, side, joints):
             set_weights(idx, [("Spine", 1.0 - w_arm), (arm, w_arm)])
 
         elif muscle_id == "deltoid_posterior":
-            # Project along true scapular spine (posterior-medial-high) -> deltoid tuberosity (lateral-low) axis.
-            orig = Vector((s * abs(sh.x) * 0.45, sh.y + 0.07, sh.z + 0.02))
-            ins = Vector((s * abs(sh.x) * 1.22, sh.y + 0.01, sh.z - 0.14))
-            axis = ins - orig
+            # Scapular spine origin stays on Spine; smoothly reaches full 1.0 Arm on upper humeral shaft
+            # so deltoid tuberosity stays 100% glued to humerus during overhead elevation & bench press.
+            orig = Vector((s * abs(sh.x) * 0.48, sh.y + 0.07, sh.z + 0.02))
+            hum_mid = Vector((s * abs(sh.x) * 1.12, sh.y + 0.01, sh.z - 0.070))
+            axis = hum_mid - orig
             u = max(0.0, min(1.0, (p - orig).dot(axis) / max(1e-5, axis.length_squared)))
-            w_arm = smoothstep(0.05, 0.95, u) * 0.78
+            w_arm = smoothstep(0.05, 0.92, u)
             set_weights(idx, [(arm, w_arm), ("Spine", 1.0 - w_arm)])
 
         elif muscle_id == "deltoid_anterior":
-            # Project along lateral clavicle (anterior-medial-high) -> deltoid tuberosity (lateral-low) axis.
-            orig = Vector((s * abs(sh.x) * 0.45, sh.y - 0.06, sh.z + 0.04))
-            ins = Vector((s * abs(sh.x) * 1.18, sh.y - 0.01, sh.z - 0.14))
-            axis = ins - orig
+            # Lateral clavicle origin stays on Spine; reaches full 1.0 Arm by upper humeral shaft
+            # (eliminates LBS sagging pouch below armpit at 130 deg overhead press).
+            orig = Vector((s * abs(sh.x) * 0.54, sh.y - 0.06, sh.z + 0.04))
+            hum_mid = Vector((s * abs(sh.x) * 1.08, sh.y - 0.02, sh.z - 0.055))
+            axis = hum_mid - orig
             u = max(0.0, min(1.0, (p - orig).dot(axis) / max(1e-5, axis.length_squared)))
-            w_arm = smoothstep(0.05, 0.95, u) * 0.82
+            w_arm = smoothstep(0.06, 0.88, u)
             set_weights(idx, [(arm, w_arm), ("Spine", 1.0 - w_arm)])
 
         elif muscle_id == "deltoid_lateral":
-            # Project along acromion (superior) -> deltoid tuberosity (lateral-inferior) axis.
-            orig = Vector((s * abs(sh.x) * 0.92, sh.y, sh.z + 0.06))
-            ins = Vector((s * abs(sh.x) * 1.22, sh.y, sh.z - 0.14))
-            axis = ins - orig
-            u = max(0.0, min(1.0, (p - orig).dot(axis) / max(1e-5, axis.length_squared)))
-            w_arm = smoothstep(0.05, 0.95, u) * 0.85
+            # Acromial origin stays on Spine; transitions cleanly over the superior shoulder cap
+            # to full 1.0 Arm before the mid-humerus so the entire humeral belly lifts with the arm.
+            w_arm = smoothstep(sh.z + 0.032, sh.z - 0.050, p.z)
             set_weights(idx, [(arm, w_arm), ("Spine", 1.0 - w_arm)])
 
         elif muscle_id == "rotator_cuff":
