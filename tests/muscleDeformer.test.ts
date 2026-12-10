@@ -11,10 +11,13 @@ import { indexAndValidateScene } from '../src/engine/meshValidator';
 import {
   attachMuscleBellyAttribute,
   computeMuscleBulgeMeters,
+  dualQuaternionSkinPoint,
   ensureOutwardNormals,
   installBulgeShaderOnMaterial,
+  matrixToDualQuaternion,
   MAX_BULGE_METERS,
   MIN_BULGE_METERS,
+  patchMuscleVertexShaderWithDQS,
   resolveMuscleLineOfPull,
   type BulgeUniformHandle,
 } from '../src/engine/muscleDeformer';
@@ -125,7 +128,7 @@ describe('Iteration 3.5A: Volume-Preserving Muscle Bulge & Line of Pull', () => 
     expect(latPeak).toBeLessThan(bicepsPeak);
   });
 
-  it('installs GPU bulge shader uniform on indexed muscle meshes and updates it via syncAnatomyMaterials', () => {
+  it('installs GPU DQS + bind-pose bulge shader on indexed muscle meshes and updates bulge uniform via syncAnatomyMaterials', () => {
     const root = new THREE.Group();
     const biceps = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.28, 8, 6));
     biceps.name = 'biceps_brachii_l';
@@ -144,6 +147,15 @@ describe('Iteration 3.5A: Volume-Preserving Muscle Bulge & Line of Pull', () => 
     const tMat = triceps.material as THREE.MeshStandardMaterial;
     expect(bMat.userData.bulgeUniform).toBeDefined();
     expect(installBulgeShaderOnMaterial(bMat)).toBe(bMat.userData.bulgeUniform);
+
+    // Verify patched vertex shader replaces LBS with DQS and uses bind-pose `normal` (not skinned `objectNormal`)
+    const patched = patchMuscleVertexShaderWithDQS(THREE.ShaderLib.standard.vertexShader);
+    expect(patched).toContain('void mat4ToDQ(');
+    expect(patched).toContain('vec3 dqTransformPoint(');
+    expect(patched).toContain('dqRotate( dqsQr, bindNorm )');
+    expect(patched).toContain('transformed += restBulgeNormal * ( uBulge * aBellyWeight )');
+    expect(patched).not.toContain('#include <skinning_vertex>');
+    expect(patched).not.toContain('#include <skinnormal_vertex>');
 
     const curl = getExerciseById('dumbbell_bicep_curl');
     syncAnatomyMaterials(indexed, {
@@ -180,6 +192,56 @@ describe('Iteration 3.5A: Volume-Preserving Muscle Bulge & Line of Pull', () => 
     const tBulge = (tMat.userData.bulgeUniform as BulgeUniformHandle).value;
     expect(bBulge).toBeGreaterThan(0.006);
     expect(tBulge).toBeLessThan(-0.002);
+  });
+
+  it('DQS matches rigid bone transforms across all 4 Shepperd branches and preserves 100% joint radius at 120° bend (eliminating LBS 50% volume collapse)', () => {
+    const testRotations: THREE.Euler[] = [
+      new THREE.Euler(0, 0, 0),
+      new THREE.Euler(Math.PI, 0, 0), // 180° X branch
+      new THREE.Euler(0, Math.PI, 0), // 180° Y branch
+      new THREE.Euler(0, 0, Math.PI), // 180° Z branch
+      new THREE.Euler(1.1, -0.8, 2.2), // compound rotation
+    ];
+    const p = new THREE.Vector3(0.18, 1.42, -0.05);
+
+    for (const euler of testRotations) {
+      const m = new THREE.Matrix4().compose(
+        new THREE.Vector3(0.35, -0.22, 0.17),
+        new THREE.Quaternion().setFromEuler(euler),
+        new THREE.Vector3(1, 1, 1),
+      );
+      const dq = matrixToDualQuaternion(m);
+      const qrLen = Math.hypot(...dq.qr);
+      expect(qrLen).toBeCloseTo(1.0, 5);
+
+      const expected = p.clone().applyMatrix4(m);
+      const actual = dualQuaternionSkinPoint(p, [m], [1.0]);
+      expect(actual.distanceTo(expected)).toBeLessThan(1e-5);
+    }
+
+    // 120° shoulder abduction joint-bend benchmark:
+    // Pivot at (0, 1.4, 0), vertex 0.08m radially outward from joint pivot, 50/50 bone weights.
+    const pivot = new THREE.Vector3(0, 1.4, 0);
+    const radius = 0.08;
+    const jointSurfaceVertex = new THREE.Vector3(0, 1.4 + radius, 0);
+
+    const parentMat = new THREE.Matrix4(); // identity (torso)
+    const childMat = new THREE.Matrix4()
+      .makeTranslation(pivot.x, pivot.y, pivot.z)
+      .multiply(new THREE.Matrix4().makeRotationZ((120 * Math.PI) / 180))
+      .multiply(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+
+    // Classic LBS collapses radius to cos(60°) = 50% (inward V-dent!)
+    const lbsPos = jointSurfaceVertex
+      .clone()
+      .applyMatrix4(parentMat)
+      .multiplyScalar(0.5)
+      .add(jointSurfaceVertex.clone().applyMatrix4(childMat).multiplyScalar(0.5));
+    expect(lbsPos.distanceTo(pivot)).toBeCloseTo(radius * 0.5, 4);
+
+    // Dual Quaternion Skinning preserves 100.0% exact arc radius around the joint pivot!
+    const dqsPos = dualQuaternionSkinPoint(jointSurfaceVertex, [parentMat, childMat], [0.5, 0.5]);
+    expect(dqsPos.distanceTo(pivot)).toBeCloseTo(radius, 4);
   });
 
   it('resolves valid bilateral 3D Line of Pull segments for all 25 muscles and shortens biceps on elbow flexion', () => {
