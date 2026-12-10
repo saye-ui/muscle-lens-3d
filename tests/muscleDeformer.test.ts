@@ -143,15 +143,18 @@ describe('Iteration 3.5A: Volume-Preserving Muscle Bulge & Line of Pull', () => 
     );
 
     expect(biceps.geometry.getAttribute('aBellyWeight')).toBeDefined();
+    expect(biceps.geometry.getAttribute('aFiberU')).toBeDefined();
     const bMat = biceps.material as THREE.MeshStandardMaterial;
     const tMat = triceps.material as THREE.MeshStandardMaterial;
     expect(bMat.userData.bulgeUniform).toBeDefined();
     expect(installBulgeShaderOnMaterial(bMat)).toBe(bMat.userData.bulgeUniform);
 
-    // Verify patched vertex shader replaces LBS with DQS and uses bind-pose `normal` (not skinned `objectNormal`)
+    // Verify patched vertex shader replaces LBS with DQS + CFCS and uses bind-pose `normal`
     const patched = patchMuscleVertexShaderWithDQS(THREE.ShaderLib.standard.vertexShader);
     expect(patched).toContain('void mat4ToDQ(');
     expect(patched).toContain('vec3 dqTransformPoint(');
+    expect(patched).toContain('vec4 quatFromUnitVectors(');
+    expect(patched).toContain('cfcsBlend');
     expect(patched).toContain('dqRotate( dqsQr, bindNorm )');
     expect(patched).toContain('transformed += restBulgeNormal * ( uBulge * aBellyWeight )');
     expect(patched).not.toContain('#include <skinning_vertex>');

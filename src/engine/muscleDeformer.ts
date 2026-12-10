@@ -121,10 +121,49 @@ export function ensureOutwardNormals(mesh: THREE.Mesh): boolean {
 }
 
 /**
- * Compute and attach per-vertex `aBellyWeight` (Float32Array in [0, 1]) on a muscle BufferGeometry.
- * Automatically repairs inverted normals first so left/right sides bulge symmetrically.
- * Tendon ends near origin & insertion evaluate to 0.0 (locked flush to bone),
- * while the central muscle belly evaluates to 1.0 (smooth sin(pi * u)^1.5 envelope).
+ * Limb & shoulder cross-joint muscles that bend >70° on the concave (shortening) side.
+ * Broad 2D torso sheets (lats, pecs, traps, abs, erectors) remain on pure DQS to preserve ribcage wrap.
+ */
+export const CONTRACTILE_FIBER_BONE_PAIRS: Record<string, [BoneName, BoneName]> = {
+  deltoid_lateral: ['Spine', 'LeftArm'],
+  deltoid_anterior: ['Spine', 'LeftArm'],
+  deltoid_posterior: ['Spine', 'LeftArm'],
+  biceps_brachii: ['LeftArm', 'LeftForeArm'],
+  brachialis: ['LeftArm', 'LeftForeArm'],
+  triceps_brachii: ['LeftArm', 'LeftForeArm'],
+  forearm_flexors: ['LeftArm', 'LeftForeArm'],
+  forearm_extensors: ['LeftArm', 'LeftForeArm'],
+  gluteus_maximus: ['Hips', 'LeftUpLeg'],
+  gluteus_medius: ['Hips', 'LeftUpLeg'],
+  adductors: ['Hips', 'LeftUpLeg'],
+  quadriceps: ['LeftUpLeg', 'LeftLeg'],
+  hamstrings: ['LeftUpLeg', 'LeftLeg'],
+  calves: ['LeftUpLeg', 'LeftLeg'],
+};
+
+export interface ContractileFiberConfig {
+  enabled: boolean;
+  origBoneIdx: number;
+  insBoneIdx: number;
+  restA: THREE.Vector3;
+  restB: THREE.Vector3;
+  midInsWeight: number;
+}
+
+const DEFAULT_CONTRACTILE_CONFIG: ContractileFiberConfig = {
+  enabled: false,
+  origBoneIdx: 0,
+  insBoneIdx: 0,
+  restA: new THREE.Vector3(0, 0, 0),
+  restB: new THREE.Vector3(0, -1, 0),
+  midInsWeight: 0.5,
+};
+
+/**
+ * Compute and attach per-vertex `aBellyWeight` and `aFiberU` attributes on a muscle BufferGeometry,
+ * and derive the muscle's exact proximal->distal Contractile Fiber-Curve Skinning (CFCS) endpoints
+ * directly from its SkinnedMesh bone weights.
+ * Automatically repairs inverted normals first so left/right sides shade and bulge symmetrically.
  */
 export function attachMuscleBellyAttribute(
   mesh: THREE.Mesh,
@@ -137,34 +176,172 @@ export function attachMuscleBellyAttribute(
 
   ensureOutwardNormals(mesh);
 
-  const anchor = ANCHOR_BY_MUSCLE.get(muscleId);
+  const count = posAttr.count;
+  let fiberConfig: ContractileFiberConfig = {
+    ...DEFAULT_CONTRACTILE_CONFIG,
+    restA: new THREE.Vector3(0, 0, 0),
+    restB: new THREE.Vector3(0, -1, 0),
+  };
+
+  // Resolve exact proximal -> distal axis from SkinnedMesh bone weights for contractile cross-joint muscles
+  const pairSpec = CONTRACTILE_FIBER_BONE_PAIRS[muscleId];
+  const skinIndexAttr = geom.getAttribute('skinIndex');
+  const skinWeightAttr = geom.getAttribute('skinWeight');
+  const skinnedMesh = mesh instanceof THREE.SkinnedMesh ? mesh : null;
+
   const axis = new THREE.Vector3(0, -1, 0);
+  let originRef = new THREE.Vector3(0, 0, 0);
+  let resolvedFromBones = false;
 
-  if (anchor) {
-    const isRight = side === 'r' && anchor.symmetric;
-    const origBone = isRight ? mirrorBoneName(anchor.originBone) : (anchor.originBone as BoneName);
-    const insBone = isRight
-      ? mirrorBoneName(anchor.insertionBone)
-      : (anchor.insertionBone as BoneName);
-    const origOff = isRight ? mirrorOffset(anchor.originOffset) : anchor.originOffset;
-    const insOff = isRight ? mirrorOffset(anchor.insertionOffset) : anchor.insertionOffset;
+  if (pairSpec && skinnedMesh?.skeleton && skinIndexAttr && skinWeightAttr) {
+    const origName = side === 'r' ? mirrorBoneName(pairSpec[0]) : pairSpec[0];
+    const insName = side === 'r' ? mirrorBoneName(pairSpec[1]) : pairSpec[1];
+    const origIdx = skinnedMesh.skeleton.bones.findIndex((b) => b.name === origName);
+    const insIdx = skinnedMesh.skeleton.bones.findIndex((b) => b.name === insName);
 
-    const pOrig = getRestWorldPosition(origBone).add(new THREE.Vector3(...origOff));
-    const pIns = getRestWorldPosition(insBone).add(new THREE.Vector3(...insOff));
-    const diff = pIns.sub(pOrig);
-    if (diff.lengthSq() > 1e-5) {
-      axis.copy(diff).normalize();
+    if (origIdx >= 0 && insIdx >= 0 && origIdx !== insIdx) {
+      const A0 = new THREE.Vector3();
+      const B0 = new THREE.Vector3();
+      let wASum = 0;
+      let wBSum = 0;
+
+      for (let i = 0; i < count; i++) {
+        let wO = 0;
+        let wI = 0;
+        const ix0 = skinIndexAttr.getX(i), ix1 = skinIndexAttr.getY(i), ix2 = skinIndexAttr.getZ(i), ix3 = skinIndexAttr.getW(i);
+        const sw0 = skinWeightAttr.getX(i), sw1 = skinWeightAttr.getY(i), sw2 = skinWeightAttr.getZ(i), sw3 = skinWeightAttr.getW(i);
+        if (Math.abs(ix0 - origIdx) < 0.25) wO += sw0;
+        if (Math.abs(ix1 - origIdx) < 0.25) wO += sw1;
+        if (Math.abs(ix2 - origIdx) < 0.25) wO += sw2;
+        if (Math.abs(ix3 - origIdx) < 0.25) wO += sw3;
+        if (Math.abs(ix0 - insIdx) < 0.25) wI += sw0;
+        if (Math.abs(ix1 - insIdx) < 0.25) wI += sw1;
+        if (Math.abs(ix2 - insIdx) < 0.25) wI += sw2;
+        if (Math.abs(ix3 - insIdx) < 0.25) wI += sw3;
+
+        const wO2 = wO * wO;
+        const wI2 = wI * wI;
+        if (wO2 > 1e-4) {
+          A0.x += posAttr.getX(i) * wO2;
+          A0.y += posAttr.getY(i) * wO2;
+          A0.z += posAttr.getZ(i) * wO2;
+          wASum += wO2;
+        }
+        if (wI2 > 1e-4) {
+          B0.x += posAttr.getX(i) * wI2;
+          B0.y += posAttr.getY(i) * wI2;
+          B0.z += posAttr.getZ(i) * wI2;
+          wBSum += wI2;
+        }
+      }
+
+      if (wASum > 1e-4 && wBSum > 1e-4) {
+        A0.divideScalar(wASum);
+        B0.divideScalar(wBSum);
+        const diff = B0.clone().sub(A0);
+        if (diff.length() > 0.025) {
+          axis.copy(diff).normalize();
+          originRef.copy(A0);
+          resolvedFromBones = true;
+
+          // Compute projections along bone-weighted proximal -> distal axis
+          let minP = Infinity;
+          let maxP = -Infinity;
+          const proj = new Float32Array(count);
+          for (let i = 0; i < count; i++) {
+            const p =
+              (posAttr.getX(i) - A0.x) * axis.x +
+              (posAttr.getY(i) - A0.y) * axis.y +
+              (posAttr.getZ(i) - A0.z) * axis.z;
+            proj[i] = p;
+            if (p < minP) minP = p;
+            if (p > maxP) maxP = p;
+          }
+
+          const span = Math.max(1e-4, maxP - minP);
+          const restA = A0.clone().addScaledVector(axis, minP);
+          const restB = A0.clone().addScaledVector(axis, maxP);
+
+          // Sample the mesh's actual insertion bone weight near mid-belly (u in [0.4, 0.6])
+          // so the Bézier control point stays anatomically centered even when the hinge pivot is off-center!
+          let midInsSum = 0;
+          let midCount = 0;
+          const fiberU = new Float32Array(count);
+          const bellyWeights = new Float32Array(count);
+          for (let i = 0; i < count; i++) {
+            const u = THREE.MathUtils.clamp((proj[i]! - minP) / span, 0, 1);
+            fiberU[i] = u;
+            bellyWeights[i] = Math.pow(Math.sin(Math.PI * u), 1.5);
+            if (u >= 0.4 && u <= 0.6) {
+              let wO = 0;
+              let wI = 0;
+              const ix0 = skinIndexAttr.getX(i), ix1 = skinIndexAttr.getY(i), ix2 = skinIndexAttr.getZ(i), ix3 = skinIndexAttr.getW(i);
+              const sw0 = skinWeightAttr.getX(i), sw1 = skinWeightAttr.getY(i), sw2 = skinWeightAttr.getZ(i), sw3 = skinWeightAttr.getW(i);
+              if (Math.abs(ix0 - origIdx) < 0.25) wO += sw0;
+              if (Math.abs(ix1 - origIdx) < 0.25) wO += sw1;
+              if (Math.abs(ix2 - origIdx) < 0.25) wO += sw2;
+              if (Math.abs(ix3 - origIdx) < 0.25) wO += sw3;
+              if (Math.abs(ix0 - insIdx) < 0.25) wI += sw0;
+              if (Math.abs(ix1 - insIdx) < 0.25) wI += sw1;
+              if (Math.abs(ix2 - insIdx) < 0.25) wI += sw2;
+              if (Math.abs(ix3 - insIdx) < 0.25) wI += sw3;
+              const pairSum = wO + wI;
+              if (pairSum > 0.1) {
+                midInsSum += wI / pairSum;
+                midCount += 1;
+              }
+            }
+          }
+
+          fiberConfig = {
+            enabled: true,
+            origBoneIdx: origIdx,
+            insBoneIdx: insIdx,
+            restA,
+            restB,
+            midInsWeight: midCount > 0 ? THREE.MathUtils.clamp(midInsSum / midCount, 0, 1) : 0.5,
+          };
+          mesh.userData.contractileFiber = fiberConfig;
+
+          const bellyAttr = new THREE.BufferAttribute(bellyWeights, 1);
+          geom.setAttribute('aBellyWeight', bellyAttr);
+          geom.setAttribute('aFiberU', new THREE.BufferAttribute(fiberU, 1));
+          return bellyAttr;
+        }
+      }
     }
   }
 
-  const count = posAttr.count;
+  // Fallback for broad torso sheets & non-skinned test meshes
+  if (!resolvedFromBones) {
+    const anchor = ANCHOR_BY_MUSCLE.get(muscleId);
+    if (anchor) {
+      const isRight = side === 'r' && anchor.symmetric;
+      const origBone = isRight ? mirrorBoneName(anchor.originBone) : (anchor.originBone as BoneName);
+      const insBone = isRight
+        ? mirrorBoneName(anchor.insertionBone)
+        : (anchor.insertionBone as BoneName);
+      const origOff = isRight ? mirrorOffset(anchor.originOffset) : anchor.originOffset;
+      const insOff = isRight ? mirrorOffset(anchor.insertionOffset) : anchor.insertionOffset;
+
+      const pOrig = getRestWorldPosition(origBone).add(new THREE.Vector3(...origOff));
+      const pIns = getRestWorldPosition(insBone).add(new THREE.Vector3(...insOff));
+      const diff = pIns.sub(pOrig);
+      if (diff.lengthSq() > 1e-5) {
+        axis.copy(diff).normalize();
+      }
+    }
+  }
+
   const projections = new Float32Array(count);
   let minP = Infinity;
   let maxP = -Infinity;
 
   for (let i = 0; i < count; i++) {
     const p =
-      posAttr.getX(i) * axis.x + posAttr.getY(i) * axis.y + posAttr.getZ(i) * axis.z;
+      (posAttr.getX(i) - originRef.x) * axis.x +
+      (posAttr.getY(i) - originRef.y) * axis.y +
+      (posAttr.getZ(i) - originRef.z) * axis.z;
     projections[i] = p;
     if (p < minP) minP = p;
     if (p > maxP) maxP = p;
@@ -172,13 +349,17 @@ export function attachMuscleBellyAttribute(
 
   const span = Math.max(1e-4, maxP - minP);
   const weights = new Float32Array(count);
+  const fiberU = new Float32Array(count);
   for (let i = 0; i < count; i++) {
     const u = THREE.MathUtils.clamp((projections[i]! - minP) / span, 0, 1);
+    fiberU[i] = u;
     weights[i] = Math.pow(Math.sin(Math.PI * u), 1.5);
   }
 
+  mesh.userData.contractileFiber = fiberConfig;
   const attr = new THREE.BufferAttribute(weights, 1);
   geom.setAttribute('aBellyWeight', attr);
+  geom.setAttribute('aFiberU', new THREE.BufferAttribute(fiberU, 1));
   return attr;
 }
 
@@ -320,7 +501,14 @@ export function dualQuaternionSkinPoint(
 
 const DQS_COMMON_GLSL = `#include <common>
 attribute float aBellyWeight;
+attribute float aFiberU;
 uniform float uBulge;
+uniform float uContractileEnabled;
+uniform float uOrigBoneIdx;
+uniform float uInsBoneIdx;
+uniform vec3 uRestA;
+uniform vec3 uRestB;
+uniform float uMidInsWeight;
 #ifdef USE_SKINNING
 void mat4ToDQ( mat4 m, out vec4 qr, out vec4 qd ) {
   vec3 c0 = m[0].xyz;
@@ -372,6 +560,20 @@ vec3 dqTransformPoint( vec4 qr, vec4 qd, vec3 v ) {
   vec3 t = 2.0 * ( qr.w * qd.xyz - qd.w * qr.xyz + cross( qr.xyz, qd.xyz ) );
   return r + t;
 }
+
+vec4 quatFromUnitVectors( vec3 vFrom, vec3 vTo ) {
+  float r = dot( vFrom, vTo ) + 1.0;
+  vec3 c;
+  if ( r < 1e-4 ) {
+    r = 0.0;
+    c = abs( vFrom.x ) > abs( vFrom.z )
+      ? vec3( -vFrom.y, vFrom.x, 0.0 )
+      : vec3( 0.0, -vFrom.z, vFrom.y );
+  } else {
+    c = cross( vFrom, vTo );
+  }
+  return normalize( vec4( c, r ) );
+}
 #endif`;
 
 const DQS_SKINBASE_GLSL = `#include <skinbase_vertex>
@@ -406,14 +608,90 @@ const DQS_SKINBASE_GLSL = `#include <skinbase_vertex>
   float invDqsLen = dqsLen > 1e-6 ? ( 1.0 / dqsLen ) : 1.0;
   dqsQr *= invDqsLen;
   dqsQd *= invDqsLen;
+
+  // Contractile Fiber-Curve Skinning (CFCS): eliminates concave joint-bend Z-folding by
+  // smoothly shortening fibers axially along a taut Quadratic Bezier with volume-preserving swell!
+  float cfcsBlend = 0.0;
+  vec3 cfcsBindA = vec3( 0.0 );
+  vec3 cfcsBindB = vec3( 0.0 );
+  vec3 cfcsPosedC = vec3( 0.0 );
+  vec4 cfcsSwingQ = vec4( 0.0, 0.0, 0.0, 1.0 );
+  float cfcsSwell = 1.0;
+
+  if ( uContractileEnabled > 0.5 ) {
+    cfcsBindA = ( bindMatrix * vec4( uRestA, 1.0 ) ).xyz;
+    cfcsBindB = ( bindMatrix * vec4( uRestB, 1.0 ) ).xyz;
+    vec3 restAxis = cfcsBindB - cfcsBindA;
+    float restLen = max( length( restAxis ), 1e-4 );
+    vec3 restDir = restAxis / restLen;
+
+    mat4 mOrig = getBoneMatrix( uOrigBoneIdx );
+    mat4 mIns  = getBoneMatrix( uInsBoneIdx );
+    vec3 posedA = ( mOrig * vec4( cfcsBindA, 1.0 ) ).xyz;
+    vec3 posedB = ( mIns  * vec4( cfcsBindB, 1.0 ) ).xyz;
+    float posedLen = max( length( posedB - posedA ), 1e-4 );
+    float strainRatio = posedLen / restLen;
+
+    // Only engage CFCS on vertices belonging to this muscle's joint pair (preserves 2-joint proximal tendons)
+    float pairW = 0.0;
+    if ( abs( skinIndex.x - uOrigBoneIdx ) < 0.25 || abs( skinIndex.x - uInsBoneIdx ) < 0.25 ) pairW += skinWeight.x;
+    if ( abs( skinIndex.y - uOrigBoneIdx ) < 0.25 || abs( skinIndex.y - uInsBoneIdx ) < 0.25 ) pairW += skinWeight.y;
+    if ( abs( skinIndex.z - uOrigBoneIdx ) < 0.25 || abs( skinIndex.z - uInsBoneIdx ) < 0.25 ) pairW += skinWeight.z;
+    if ( abs( skinIndex.w - uOrigBoneIdx ) < 0.25 || abs( skinIndex.w - uInsBoneIdx ) < 0.25 ) pairW += skinWeight.w;
+
+    cfcsBlend = smoothstep( 0.99, 0.78, strainRatio ) * smoothstep( 0.65, 0.98, pairW );
+
+    if ( cfcsBlend > 0.001 ) {
+      vec4 qrOrig, qdOrig, qrIns, qdIns;
+      mat4ToDQ( mOrig, qrOrig, qdOrig );
+      mat4ToDQ( mIns, qrIns, qdIns );
+      float sMid = dot( qrOrig, qrIns ) < 0.0 ? -1.0 : 1.0;
+      vec4 midQr = ( 1.0 - uMidInsWeight ) * qrOrig + ( sMid * uMidInsWeight ) * qrIns;
+      vec4 midQd = ( 1.0 - uMidInsWeight ) * qdOrig + ( sMid * uMidInsWeight ) * qdIns;
+      float midLen = length( midQr );
+      float invMidLen = midLen > 1e-6 ? ( 1.0 / midLen ) : 1.0;
+      midQr *= invMidLen;
+      midQd *= invMidLen;
+
+      vec3 restMid = 0.5 * ( cfcsBindA + cfcsBindB );
+      vec3 dqsMid = dqTransformPoint( midQr, midQd, restMid );
+      vec3 chordMid = 0.5 * ( posedA + posedB );
+      // Pull midpoint smoothly toward taut line of pull while preserving gentle capsule clearance
+      vec3 posedM = mix( dqsMid, chordMid, 0.78 );
+
+      float fu = clamp( aFiberU, 0.0, 1.0 );
+      float fom = 1.0 - fu;
+      cfcsPosedC = ( fom * fom ) * posedA + ( 2.0 * fom * fu ) * posedM + ( fu * fu ) * posedB;
+
+      vec3 rawTan = 2.0 * fom * ( posedM - posedA ) + 2.0 * fu * ( posedB - posedM );
+      float tanLen = length( rawTan );
+      vec3 bezTan = tanLen > 1e-5 ? ( rawTan / tanLen ) : normalize( posedB - posedA );
+
+      vec3 dqsDir = normalize( dqRotate( dqsQr, restDir ) );
+      cfcsSwingQ = quatFromUnitVectors( dqsDir, bezTan );
+
+      // True Poisson volume-preserving radial contraction swell (tapered smoothly to 1.0 at tendon ends)
+      float poissonGain = clamp( sqrt( 1.0 / max( strainRatio, 0.52 ) ) - 1.0, 0.0, 0.28 );
+      cfcsSwell = 1.0 + poissonGain * pow( sin( 3.14159265 * fu ), 1.2 );
+    }
+  }
 #endif`;
 
 const DQS_SKINNORMAL_GLSL = `#ifdef USE_SKINNING
   vec3 bindNorm = mat3( bindMatrix ) * objectNormal;
-  objectNormal = mat3( bindMatrixInverse ) * dqRotate( dqsQr, bindNorm );
+  vec3 dqsNorm = dqRotate( dqsQr, bindNorm );
+  if ( cfcsBlend > 0.001 ) {
+    vec3 fiberNorm = dqRotate( cfcsSwingQ, dqsNorm );
+    dqsNorm = normalize( mix( dqsNorm, fiberNorm, cfcsBlend ) );
+  }
+  objectNormal = mat3( bindMatrixInverse ) * dqsNorm;
   #ifdef USE_TANGENT
     vec3 bindTan = mat3( bindMatrix ) * objectTangent;
-    objectTangent = mat3( bindMatrixInverse ) * dqRotate( dqsQr, bindTan );
+    vec3 dqsTan = dqRotate( dqsQr, bindTan );
+    if ( cfcsBlend > 0.001 ) {
+      dqsTan = normalize( mix( dqsTan, dqRotate( cfcsSwingQ, dqsTan ), cfcsBlend ) );
+    }
+    objectTangent = mat3( bindMatrixInverse ) * dqsTan;
   #endif
 #endif`;
 
@@ -425,14 +703,25 @@ transformed += restBulgeNormal * ( uBulge * aBellyWeight );`;
 const DQS_SKINNING_VERTEX_GLSL = `#ifdef USE_SKINNING
   vec4 skinVertex = bindMatrix * vec4( transformed, 1.0 );
   vec3 dqPos = dqTransformPoint( dqsQr, dqsQd, skinVertex.xyz );
-  transformed = ( bindMatrixInverse * vec4( dqPos, 1.0 ) ).xyz;
+  vec3 finalSkinPos = dqPos;
+  if ( cfcsBlend > 0.001 ) {
+    vec3 restC = mix( cfcsBindA, cfcsBindB, clamp( aFiberU, 0.0, 1.0 ) );
+    vec3 restOff = skinVertex.xyz - restC;
+    vec3 fiberOff = dqRotate( cfcsSwingQ, dqRotate( dqsQr, restOff ) ) * cfcsSwell;
+    vec3 fiberPos = cfcsPosedC + fiberOff;
+    finalSkinPos = mix( dqPos, fiberPos, cfcsBlend );
+  }
+  transformed = ( bindMatrixInverse * vec4( finalSkinPos, 1.0 ) ).xyz;
 #endif`;
 
 /**
  * Patch a Three.js MeshStandardMaterial vertex shader with:
  * 1) GPU Dual Quaternion Skinning (DQS — Kavan et al. SIGGRAPH 2007) replacing LBS to eliminate
- *    joint volume collapse ("candy-wrapper" / V-dent pinching on abducted deltoids, flexed elbows & knees).
- * 2) Pre-skinning volume-preserving muscle belly bulge along bind-pose `normal` (never double-rotated!).
+ *    joint volume collapse ("candy-wrapper" / V-dent pinching).
+ * 2) GPU Contractile Fiber-Curve Skinning (CFCS) for shortening cross-joint muscles to eliminate
+ *    concave Z-folding / shark-fin buckling and convert excess arc length into real axial contraction
+ *    with Poisson volume-preserving belly thickening.
+ * 3) Pre-skinning volume-preserving muscle belly bulge along bind-pose `normal`.
  */
 export function patchMuscleVertexShaderWithDQS(vertexShader: string): string {
   return vertexShader
@@ -444,21 +733,30 @@ export function patchMuscleVertexShaderWithDQS(vertexShader: string): string {
 }
 
 /**
- * Install GPU Dual Quaternion Skinning (DQS) + volume-preserving muscle belly bulge on a muscle material.
+ * Install GPU Dual Quaternion Skinning (DQS) + Contractile Fiber-Curve Skinning (CFCS) +
+ * volume-preserving muscle belly bulge on a muscle material.
  */
 export function installBulgeShaderOnMaterial(
   mat: THREE.MeshStandardMaterial,
+  fiberConfig?: ContractileFiberConfig,
 ): BulgeUniformHandle {
   if (mat.userData.bulgeUniform) {
     return mat.userData.bulgeUniform as BulgeUniformHandle;
   }
 
+  const cfg = fiberConfig ?? DEFAULT_CONTRACTILE_CONFIG;
   const bulgeUniform: BulgeUniformHandle = { value: 0 };
   mat.userData.bulgeUniform = bulgeUniform;
-  mat.customProgramCacheKey = () => 'muscle_lens_dqs_bulge_v2';
+  mat.customProgramCacheKey = () => 'muscle_lens_dqs_cfcs_bulge_v3';
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uBulge = bulgeUniform;
+    shader.uniforms.uContractileEnabled = { value: cfg.enabled ? 1.0 : 0.0 };
+    shader.uniforms.uOrigBoneIdx = { value: cfg.origBoneIdx };
+    shader.uniforms.uInsBoneIdx = { value: cfg.insBoneIdx };
+    shader.uniforms.uRestA = { value: cfg.restA.clone() };
+    shader.uniforms.uRestB = { value: cfg.restB.clone() };
+    shader.uniforms.uMidInsWeight = { value: cfg.midInsWeight };
     shader.vertexShader = patchMuscleVertexShaderWithDQS(shader.vertexShader);
   };
 

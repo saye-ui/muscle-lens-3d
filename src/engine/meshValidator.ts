@@ -90,7 +90,7 @@ export function indexAndValidateScene(
     if (muscleId) {
       const side: 'l' | 'r' = name.trim().toLowerCase().endsWith('_r') ? 'r' : 'l';
       attachMuscleBellyAttribute(obj, muscleId, side);
-      installBulgeShaderOnMaterial(mat);
+      installBulgeShaderOnMaterial(mat, obj.userData.contractileFiber);
 
       obj.userData.anatomyKind = 'muscle';
       obj.userData.muscleId = muscleId;
