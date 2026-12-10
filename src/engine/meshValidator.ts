@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import type { MeshValidationReport } from '../types/anatomy';
-import { attachMuscleBellyAttribute, installBulgeShaderOnMaterial } from './muscleDeformer';
+import {
+  attachMuscleBellyAttribute,
+  ensureOutwardNormals,
+  installBulgeShaderOnMaterial,
+} from './muscleDeformer';
 
 export interface IndexedAnatomyScene {
   muscleMeshesById: Map<string, THREE.Mesh[]>;
@@ -74,6 +78,7 @@ export function indexAndValidateScene(
     const name = obj.name || obj.parent?.name || '';
 
     if (isBoneMeshName(name)) {
+      ensureOutwardNormals(obj);
       obj.userData.anatomyKind = 'bone';
       obj.userData.raycastDisabled = false;
       delete obj.userData.muscleId;

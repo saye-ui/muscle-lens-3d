@@ -112,6 +112,8 @@ def bake_world_into_vertices(objs):
             obj.data = obj.data.copy()
         mw = obj.matrix_world.copy()
         obj.data.transform(mw)
+        if mw.determinant() < 0.0:
+            obj.data.flip_normals()
         obj.parent = None
         obj.matrix_world = Matrix.Identity(4)
         obj.data.update()

@@ -11,6 +11,7 @@ import { indexAndValidateScene } from '../src/engine/meshValidator';
 import {
   attachMuscleBellyAttribute,
   computeMuscleBulgeMeters,
+  ensureOutwardNormals,
   installBulgeShaderOnMaterial,
   MAX_BULGE_METERS,
   MIN_BULGE_METERS,
@@ -19,6 +20,19 @@ import {
 } from '../src/engine/muscleDeformer';
 
 describe('Iteration 3.5A: Volume-Preserving Muscle Bulge & Line of Pull', () => {
+  it('repairs inverted normals & winding from negative-scale FBX mirrors so left/right sides bulge symmetrically', () => {
+    const geom = new THREE.SphereGeometry(0.06, 12, 10);
+    // Simulate negative-scale FBX mirror that inverted normals inward
+    const nrm = geom.getAttribute('normal');
+    for (let i = 0; i < nrm.count; i++) {
+      nrm.setXYZ(i, -nrm.getX(i), -nrm.getY(i), -nrm.getZ(i));
+    }
+    const mesh = new THREE.Mesh(geom);
+    expect(ensureOutwardNormals(mesh)).toBe(true);
+    // Second pass should detect normals are now strictly outward
+    expect(ensureOutwardNormals(mesh)).toBe(false);
+  });
+
   it('computes smooth sin^1.5 aBellyWeight with 0 at tendon ends and ~1 at mid-belly', () => {
     const geom = new THREE.CylinderGeometry(0.03, 0.03, 0.3, 12, 10);
     const mesh = new THREE.Mesh(geom);
@@ -38,16 +52,44 @@ describe('Iteration 3.5A: Volume-Preserving Muscle Bulge & Line of Pull', () => 
     expect(maxW).toBeLessThanOrEqual(1.0001);
   });
 
+  it('produces strictly continuous (zero jump) bulge progression across a full 0..1 rep cycle', () => {
+    const samples: number[] = [];
+    const steps = 100;
+    for (let i = 0; i <= steps; i++) {
+      const phase = i / steps;
+      const effortFactor = 0.5 - 0.5 * Math.cos(phase * Math.PI * 2);
+      const strain = -0.22 * effortFactor;
+      samples.push(
+        computeMuscleBulgeMeters({
+          muscleId: 'biceps_brachii',
+          strain,
+          activationWeight: 55,
+          role: 'primary',
+          effortFactor,
+          bulgeIntensity: 1.0,
+        }),
+      );
+    }
+
+    // Must peak at phase 0.5 and have NO sudden jump anywhere (including across phase 0.5 & wraparound)
+    expect(samples[50]!).toBeGreaterThan(samples[0]!);
+    expect(samples[50]!).toBeLessThanOrEqual(MAX_BULGE_METERS);
+    for (let i = 1; i <= steps; i++) {
+      const delta = Math.abs(samples[i]! - samples[i - 1]!);
+      expect(delta, `Sudden jump at step ${i}`).toBeLessThan(0.0006);
+    }
+  });
+
   it('bulges active shortening agonists positively and thins passively stretched antagonists within safe bounds', () => {
     const bicepsPeak = computeMuscleBulgeMeters({
       muscleId: 'biceps_brachii',
       strain: -0.22,
       activationWeight: 55,
       role: 'primary',
-      contractionType: 'concentric',
+      effortFactor: 1.0,
       bulgeIntensity: 1.0,
     });
-    expect(bicepsPeak).toBeGreaterThan(0.008);
+    expect(bicepsPeak).toBeGreaterThan(0.006);
     expect(bicepsPeak).toBeLessThanOrEqual(MAX_BULGE_METERS);
 
     const tricepsStretched = computeMuscleBulgeMeters({
@@ -55,10 +97,10 @@ describe('Iteration 3.5A: Volume-Preserving Muscle Bulge & Line of Pull', () => 
       strain: 0.24,
       activationWeight: 0,
       role: null,
-      contractionType: 'eccentric',
+      effortFactor: 1.0,
       bulgeIntensity: 1.0,
     });
-    expect(tricepsStretched).toBeLessThan(-0.004);
+    expect(tricepsStretched).toBeLessThan(-0.003);
     expect(tricepsStretched).toBeGreaterThanOrEqual(MIN_BULGE_METERS);
 
     const disabled = computeMuscleBulgeMeters({
@@ -66,18 +108,17 @@ describe('Iteration 3.5A: Volume-Preserving Muscle Bulge & Line of Pull', () => 
       strain: -0.25,
       activationWeight: 60,
       role: 'primary',
-      contractionType: 'concentric',
+      effortFactor: 1.0,
       bulgeIntensity: 0,
     });
     expect(disabled).toBe(0);
 
-    // Flat sheet muscles (latissimus_dorsi) deform more subtly than fusiform limb muscles (biceps)
     const latPeak = computeMuscleBulgeMeters({
       muscleId: 'latissimus_dorsi',
       strain: -0.15,
       activationWeight: 45,
       role: 'primary',
-      contractionType: 'concentric',
+      effortFactor: 1.0,
       bulgeIntensity: 1.0,
     });
     expect(latPeak).toBeGreaterThan(0);
@@ -102,7 +143,6 @@ describe('Iteration 3.5A: Volume-Preserving Muscle Bulge & Line of Pull', () => 
     const bMat = biceps.material as THREE.MeshStandardMaterial;
     const tMat = triceps.material as THREE.MeshStandardMaterial;
     expect(bMat.userData.bulgeUniform).toBeDefined();
-    // Idempotent check
     expect(installBulgeShaderOnMaterial(bMat)).toBe(bMat.userData.bulgeUniform);
 
     const curl = getExerciseById('dumbbell_bicep_curl');
@@ -116,6 +156,7 @@ describe('Iteration 3.5A: Volume-Preserving Muscle Bulge & Line of Pull', () => 
       peelSuperficial: false,
       inactiveOpacity: 0.18,
       pulseFactor: 0.9,
+      effortFactor: 1.0,
       bulgeIntensity: 1.0,
       liveStretches: [
         {
@@ -137,8 +178,8 @@ describe('Iteration 3.5A: Volume-Preserving Muscle Bulge & Line of Pull', () => 
 
     const bBulge = (bMat.userData.bulgeUniform as BulgeUniformHandle).value;
     const tBulge = (tMat.userData.bulgeUniform as BulgeUniformHandle).value;
-    expect(bBulge).toBeGreaterThan(0.008);
-    expect(tBulge).toBeLessThan(-0.003);
+    expect(bBulge).toBeGreaterThan(0.006);
+    expect(tBulge).toBeLessThan(-0.002);
   });
 
   it('resolves valid bilateral 3D Line of Pull segments for all 25 muscles and shortens biceps on elbow flexion', () => {

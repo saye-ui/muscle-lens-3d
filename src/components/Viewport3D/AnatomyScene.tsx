@@ -265,6 +265,10 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
       }
 
       const pulseFactor = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2);
+      // C-infinity continuous effort envelope (0 at start -> 1.0 at rep peak -> 0 at return; zero jump at 0.5!)
+      const effortFactor = exercise.isIsometric
+        ? 0.85 + 0.08 * Math.sin(phase * Math.PI * 2)
+        : 0.5 - 0.5 * Math.cos(phase * Math.PI * 2);
 
       syncAnatomyMaterials(indexed, {
         exercise,
@@ -277,6 +281,8 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
         peelSuperficial: latestState.peelSuperficial,
         inactiveOpacity: latestState.inactiveOpacity,
         pulseFactor,
+        effortFactor,
+        deltaSec: dt,
         bulgeIntensity: latestState.bulgeIntensity,
         analysisViewMode: latestState.analysisViewMode,
         liveActivations,
@@ -306,6 +312,8 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
         peelSuperficial: latestState.peelSuperficial,
         inactiveOpacity: latestState.inactiveOpacity,
         pulseFactor: 0.35,
+        effortFactor: 0.82,
+        deltaSec: dt,
         bulgeIntensity: latestState.bulgeIntensity,
         analysisViewMode: latestState.analysisViewMode,
         liveActivations,

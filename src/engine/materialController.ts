@@ -22,6 +22,8 @@ export interface MaterialSyncParams {
   peelSuperficial: boolean;
   inactiveOpacity: number;
   pulseFactor: number;
+  effortFactor?: number;
+  deltaSec?: number;
   bulgeIntensity?: number;
   analysisViewMode?: AnalysisViewMode;
   liveActivations?: LiveMuscleActivation[];
@@ -86,7 +88,6 @@ export function syncAnatomyMaterials(
 ): void {
   const {
     exercise,
-    contractionType,
     hoveredMuscleId,
     selectedMuscleId,
     showSkeleton,
@@ -95,11 +96,17 @@ export function syncAnatomyMaterials(
     peelSuperficial,
     inactiveOpacity,
     pulseFactor,
+    effortFactor,
+    deltaSec,
     bulgeIntensity = 1.0,
     analysisViewMode = 'activation',
     liveActivations,
     liveStretches,
   } = params;
+
+  const smoothEffort = effortFactor ?? pulseFactor;
+  const bulgeSmoothing =
+    deltaSec !== undefined ? 1 - Math.exp(-Math.min(deltaSec, 0.05) * 12) : 1;
 
   const activeById = new Map<string, { role: MuscleRole; weight: number }>();
   if (liveActivations && liveActivations.length > 0) {
@@ -146,22 +153,24 @@ export function syncAnatomyMaterials(
     const stretch = stretchById.get(muscleId);
     const isFocused = hoveredMuscleId === muscleId || selectedMuscleId === muscleId;
 
-    const bulgeMeters = computeMuscleBulgeMeters({
+    const targetBulge = computeMuscleBulgeMeters({
       muscleId,
       strain: stretch?.strain ?? 0,
       activationWeight: activation?.weight ?? 0,
       role: activation?.role ?? null,
-      contractionType,
+      effortFactor: smoothEffort,
       bulgeIntensity,
     });
-    const tautBonus = Math.max(0, bulgeMeters / 0.015) * 0.12;
 
     for (const mesh of meshes) {
       const mat = mesh.material as THREE.MeshStandardMaterial;
       const bulgeUniform = mat.userData.bulgeUniform as BulgeUniformHandle | undefined;
+      let currentBulge = targetBulge;
       if (bulgeUniform) {
-        bulgeUniform.value = bulgeMeters;
+        bulgeUniform.value += (targetBulge - bulgeUniform.value) * bulgeSmoothing;
+        currentBulge = bulgeUniform.value;
       }
+      const tautBonus = Math.max(0, currentBulge / 0.01) * 0.11;
 
       // Superficial peel mode: fade superficial muscles into a 6% ghost silhouette & allow raycast passthrough
       if (peelSuperficial && isSuperficial) {
@@ -188,7 +197,7 @@ export function syncAnatomyMaterials(
           mat.color.copy(isStretched ? STRETCH_COLOR : SHORTEN_COLOR);
           mat.emissive.copy(isStretched ? STRETCH_EMISSIVE : SHORTEN_EMISSIVE);
           mat.emissiveIntensity = isFocused ? 0.95 : 0.2 + intensity * 0.58;
-          mat.roughness = Math.max(0.24, 0.38 - tautBonus);
+          mat.roughness = Math.max(0.26, 0.38 - tautBonus);
           mat.metalness = 0.08;
           applyTransparency(mat, false, 1.0, true);
         } else if (hideInactiveMuscles) {
@@ -218,19 +227,19 @@ export function syncAnatomyMaterials(
         mat.color.copy(palette.color);
         mat.emissive.copy(palette.emissive);
         // Contracting muscles tighten subtly under studio rim lighting
-        mat.roughness = Math.max(0.24, 0.38 - tautBonus);
-        mat.metalness = 0.1 + tautBonus * 0.3;
+        mat.roughness = Math.max(0.26, 0.38 - tautBonus);
+        mat.metalness = 0.1 + tautBonus * 0.25;
 
         const weightIntensity = Math.min(1, activation.weight / 40);
         if (isFocused) {
           mat.emissiveIntensity = 0.92;
         } else if (activation.role === 'primary') {
-          const phaseBoost = contractionType === 'concentric' ? 0.38 : 0.16;
-          mat.emissiveIntensity = 0.32 + weightIntensity * 0.14 + pulseFactor * phaseBoost;
+          // 100% continuous emissive intensity driven by smoothEffort (zero step jump at phase 0.5)
+          mat.emissiveIntensity = 0.28 + weightIntensity * 0.12 + smoothEffort * 0.34;
         } else if (activation.role === 'synergist') {
-          mat.emissiveIntensity = 0.22 + weightIntensity * 0.18;
+          mat.emissiveIntensity = 0.22 + weightIntensity * 0.15 + smoothEffort * 0.1;
         } else {
-          mat.emissiveIntensity = 0.2 + weightIntensity * 0.14;
+          mat.emissiveIntensity = 0.2 + weightIntensity * 0.12;
         }
 
         applyTransparency(mat, false, 1.0, true);
