@@ -19,6 +19,7 @@ import {
   MIN_BULGE_METERS,
   patchMuscleVertexShaderWithDQS,
   resolveMuscleLineOfPull,
+  smoothMuscleSkinWeights,
   type BulgeUniformHandle,
 } from '../src/engine/muscleDeformer';
 
@@ -143,18 +144,15 @@ describe('Iteration 3.5A: Volume-Preserving Muscle Bulge & Line of Pull', () => 
     );
 
     expect(biceps.geometry.getAttribute('aBellyWeight')).toBeDefined();
-    expect(biceps.geometry.getAttribute('aFiberU')).toBeDefined();
     const bMat = biceps.material as THREE.MeshStandardMaterial;
     const tMat = triceps.material as THREE.MeshStandardMaterial;
     expect(bMat.userData.bulgeUniform).toBeDefined();
     expect(installBulgeShaderOnMaterial(bMat)).toBe(bMat.userData.bulgeUniform);
 
-    // Verify patched vertex shader replaces LBS with DQS + CFCS and uses bind-pose `normal`
+    // Verify patched vertex shader replaces LBS with pure DQS and uses bind-pose `normal`
     const patched = patchMuscleVertexShaderWithDQS(THREE.ShaderLib.standard.vertexShader);
     expect(patched).toContain('void mat4ToDQ(');
     expect(patched).toContain('vec3 dqTransformPoint(');
-    expect(patched).toContain('vec4 quatFromUnitVectors(');
-    expect(patched).toContain('cfcsBlend');
     expect(patched).toContain('dqRotate( dqsQr, bindNorm )');
     expect(patched).toContain('transformed += restBulgeNormal * ( uBulge * aBellyWeight )');
     expect(patched).not.toContain('#include <skinning_vertex>');
@@ -245,6 +243,50 @@ describe('Iteration 3.5A: Volume-Preserving Muscle Bulge & Line of Pull', () => 
     // Dual Quaternion Skinning preserves 100.0% exact arc radius around the joint pivot!
     const dqsPos = dualQuaternionSkinPoint(jointSurfaceVertex, [parentMat, childMat], [0.5, 0.5]);
     expect(dqsPos.distanceTo(pivot)).toBeCloseTo(radius, 4);
+  });
+
+  it('smooths abrupt cross-joint skinning weight cliffs while keeping origin/insertion locked to bone', () => {
+    const spineBone = new THREE.Bone();
+    spineBone.name = 'Spine';
+    const armBone = new THREE.Bone();
+    armBone.name = 'LeftArm';
+    const skeleton = new THREE.Skeleton([spineBone, armBone]);
+    const geom = new THREE.CylinderGeometry(0.03, 0.03, 0.2, 6, 10);
+    const n = geom.getAttribute('position').count;
+    const spineIdx = skeleton.bones.findIndex((b) => b.name === 'Spine');
+    const armIdx = skeleton.bones.findIndex((b) => b.name === 'LeftArm');
+    const skinIndices = new Uint16Array(n * 4);
+    const skinWeights = new Float32Array(n * 4);
+    const fiberU = new Float32Array(n);
+
+    // Create an abrupt step cliff right at u = 0.5
+    for (let i = 0; i < n; i++) {
+      const y = geom.getAttribute('position').getY(i);
+      const u = THREE.MathUtils.clamp((0.1 - y) / 0.2, 0, 1);
+      fiberU[i] = u;
+      skinIndices[i * 4] = spineIdx;
+      skinIndices[i * 4 + 1] = armIdx;
+      skinWeights[i * 4] = u < 0.5 ? 1 : 0;
+      skinWeights[i * 4 + 1] = u < 0.5 ? 0 : 1;
+    }
+    geom.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+    geom.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+
+    const mesh = new THREE.SkinnedMesh(geom, new THREE.MeshStandardMaterial());
+    mesh.bind(skeleton);
+
+    expect(smoothMuscleSkinWeights(mesh, 'deltoid_lateral', 'l', fiberU)).toBe(true);
+    const sw = geom.getAttribute('skinWeight');
+    for (let i = 0; i < n; i++) {
+      const sum = sw.getX(i) + sw.getY(i) + sw.getZ(i) + sw.getW(i);
+      expect(sum).toBeCloseTo(1.0, 5);
+      if (fiberU[i]! < 0.02) expect(sw.getX(i)).toBeCloseTo(1.0, 4);
+      if (fiberU[i]! > 0.98) expect(sw.getY(i)).toBeCloseTo(1.0, 4);
+      if (Math.abs(fiberU[i]! - 0.5) < 0.02) {
+        expect(sw.getY(i)).toBeGreaterThan(0.4);
+        expect(sw.getY(i)).toBeLessThan(0.6);
+      }
+    }
   });
 
   it('resolves valid bilateral 3D Line of Pull segments for all 25 muscles and shortens biceps on elbow flexion', () => {
