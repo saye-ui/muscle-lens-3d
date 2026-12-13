@@ -1,3 +1,5 @@
+import { measureElbows } from '../../engine/elbowMechanics';
+import { driveSecondaryJoints } from '../../engine/functionalRig';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
@@ -166,6 +168,7 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
         const initialPhase = useAppStore.getState().phase;
         nextAction.time = initialPhase * clipDurationRef.current;
         mixer.update(0);
+        driveSecondaryJoints(bonesRef.current);
         onStatusChange?.({ loading: false, error: null });
       })
       .catch((err) => {
@@ -200,6 +203,7 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
         activeAction.setEffectiveWeight(1);
         activeAction.time = phase * clipDurationRef.current;
         mixer.update(0);
+        driveSecondaryJoints(bones);
       }
       const snapshot = captureFreePoseFromSkeleton(bones, state.freePose);
       state.applyFreePoseSnapshot(snapshot);
@@ -248,11 +252,12 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
         }
 
         mixer.update(0);
+        driveSecondaryJoints(bones);
       }
 
       const activePhase = getPhaseAtProgress(exercise, phase);
 
-      // Always evaluate lightweight 25-anchor stretch so GPU volume-preserving muscle bulge stays live in both views
+      // Geometry is independent of the selected teaching view.
       liveStretches = computeMuscleStretches(bones);
 
       if (latestState.weightDisplayMode === 'dynamic') {
@@ -298,6 +303,7 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
       liveActivations = estimateLiveTorqueActivation(bones, {
         loadPoint: latestState.freePose.loadPoint,
         forceDirection: latestState.freePose.forceDirection,
+        loadMagnitude: latestState.freePose.loadPoint.includes('hand') ? latestState.freePose.externalForceN / 50 : 1,
         torsoGravityWeight: 0.22,
       });
 
@@ -333,8 +339,9 @@ export function AnatomyScene({ onStatusChange }: AnatomySceneProps) {
       lastModeSignatureRef.current = modeSig;
       uiSyncAccumulatorRef.current = 0;
       latestState.setLiveAnalysis(
-        liveActivations ?? latestState.liveActivations,
-        liveStretches ?? latestState.liveStretches,
+        liveActivations ?? [],
+        liveStretches ?? [],
+        latestState.appMode === 'free_pose' ? measureElbows(bones,latestState.freePose) : [],
       );
     }
   });

@@ -1,3 +1,4 @@
+import type { ElbowResult } from '../engine/elbowMechanics';
 import { create } from 'zustand';
 import {
   EXERCISES,
@@ -96,6 +97,7 @@ interface AppState {
   poseImportNonce: number;
 
   // Real-time Biomechanics Readouts
+  elbows: ElbowResult[];
   liveActivations: LiveMuscleActivation[];
   liveStretches: LiveMuscleStretch[];
 
@@ -142,6 +144,7 @@ interface AppState {
   setMirrorMode: (mirror: boolean) => void;
   setPinFeet: (pin: boolean) => void;
   setShowMidLimbHandles: (show: boolean) => void;
+  setExternalForce: (newtons:number) => void;
   setLoadPoint: (point: LoadPointId) => void;
   setForceDirection: (dir: Vec3Tuple) => void;
   resetFreePose: () => void;
@@ -150,6 +153,7 @@ interface AppState {
   setLiveAnalysis: (
     activations: LiveMuscleActivation[],
     stretches: LiveMuscleStretch[],
+    elbows: ElbowResult[],
   ) => void;
 }
 
@@ -193,6 +197,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeDragHandle: null,
   poseImportNonce: 0,
 
+  elbows: [],
   liveActivations: [],
   liveStretches: [],
 
@@ -495,6 +500,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       freePose: { ...state.freePose, showMidLimbHandles },
     })),
 
+  setExternalForce: (newtons) => set(state => ({
+    freePose: {...state.freePose, externalForceN: Math.max(0,Math.min(300,newtons))},
+  })),
   setLoadPoint: (loadPoint) =>
     set((state) => ({
       freePose: { ...state.freePose, loadPoint },
@@ -524,5 +532,5 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setActiveDragHandle: (activeDragHandle) => set({ activeDragHandle }),
 
-  setLiveAnalysis: (liveActivations, liveStretches) => set({ liveActivations, liveStretches }),
+  setLiveAnalysis: (liveActivations, liveStretches, elbows) => set({ liveActivations, liveStretches, elbows }),
 }));

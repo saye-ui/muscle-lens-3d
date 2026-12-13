@@ -164,6 +164,7 @@ describe('materialController', () => {
       liveStretches: [
         {
           muscleId: 'quadriceps',
+          side: 'l',
           strain: 0.18,
           status: 'stretched',
           currentLength: 0.52,
@@ -171,6 +172,7 @@ describe('materialController', () => {
         },
         {
           muscleId: 'pectoralis_major',
+          side: 'l',
           strain: -0.14,
           status: 'shortened',
           currentLength: 0.19,
@@ -178,6 +180,7 @@ describe('materialController', () => {
         },
         {
           muscleId: 'adductors',
+          side: 'l',
           strain: 0.01,
           status: 'neutral',
           currentLength: 0.31,

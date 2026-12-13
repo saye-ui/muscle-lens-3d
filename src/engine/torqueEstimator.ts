@@ -167,7 +167,7 @@ export function resolveLoadAnchorWorldPositions(
 }
 
 /**
- * Full-chain inverse-dynamics torque estimator (tau = r x F).
+ * Teaching score estimator (tau = r x F).
  * Propagates external force(s) from the load contact point through upper limb, spine,
  * hips, knees, and ankles, mapping required counter-torques to all 25 canonical muscles.
  */
@@ -235,7 +235,9 @@ export function estimateLiveTorqueActivation(
     });
   }
 
-  const scores = new Map<string, number>();
+  const shared = new Map<string, number>();
+  const lateral = {left: new Map<string, number>(), right: new Map<string, number>()};
+  let scores = shared;
   const bestAction = new Map<string, { score: number; label: string; role: MuscleRole }>();
 
   const evalArmSide = (side: 'left' | 'right', load: PointLoad) => {
@@ -307,7 +309,9 @@ export function estimateLiveTorqueActivation(
 
   for (const load of loads) {
     if (load.armSide === 'left' || load.armSide === 'right') {
+      scores = lateral[load.armSide];
       evalArmSide(load.armSide, load);
+      scores = shared;
     }
   }
 
@@ -463,47 +467,23 @@ export function estimateLiveTorqueActivation(
       }
     };
 
-    evalLowerLimb('left');
-    evalLowerLimb('right');
+    for (const side of ['left','right'] as const) {
+      scores = lateral[side];
+      evalLowerLimb(side);
+    }
   }
 
+  scores = new Map(shared);
+  for (const side of Object.values(lateral)) {
+    for (const [id, contribution] of side) scores.set(id, (scores.get(id) ?? 0) + contribution);
+  }
   // Filter out tiny noise (< 2.5% of max or total) and cap to top 8 active muscles for clean readability
   const entries = [...scores.entries()]
     .filter(([, s]) => s > 0.004)
     .sort((a, b) => b[1] - a[1]);
 
   if (entries.length === 0) {
-    // Neutral upright posture with zero horizontal lever arm -> gentle postural stabilizer baseline
-    return [
-      {
-        muscleId: 'erector_spinae',
-        role: 'stabilizer',
-        weight: 35,
-        rawScore: 0.35,
-        actionLabel: '直立姿态脊柱等长稳定',
-      },
-      {
-        muscleId: 'transversus_abdominis',
-        role: 'stabilizer',
-        weight: 25,
-        rawScore: 0.25,
-        actionLabel: '核心腹内压姿态维持',
-      },
-      {
-        muscleId: 'gluteus_medius',
-        role: 'stabilizer',
-        weight: 20,
-        rawScore: 0.2,
-        actionLabel: '骨盆站姿平衡稳定',
-      },
-      {
-        muscleId: 'calves',
-        role: 'stabilizer',
-        weight: 20,
-        rawScore: 0.2,
-        actionLabel: '踝关节站立重心微调',
-      },
-    ];
+    return [];
   }
 
   const totalRaw = entries.reduce((sum, [, s]) => sum + s, 0);
@@ -524,7 +504,12 @@ export function estimateLiveTorqueActivation(
       role = 'stabilizer';
     }
 
+    const baseline = (shared.get(muscleId) ?? 0) / 2;
+    const left = baseline + (lateral.left.get(muscleId) ?? 0);
+    const right = baseline + (lateral.right.get(muscleId) ?? 0);
     results.push({
+      source: 'rules',
+      sideWeights: {l: weight * left / rawScore, r: weight * right / rawScore},
       muscleId,
       role,
       weight,
@@ -538,7 +523,7 @@ export function estimateLiveTorqueActivation(
 }
 
 /**
- * Compute real-time dynamic activation percentages for a preset exercise at the current
+ * Compute relative teaching weights for a preset exercise at the current
  * animated frame by combining live joint torque demands (tau = r x F) with the exercise's
  * canonical anatomical muscle catalog and concentric/eccentric phase modulation.
  */
@@ -559,6 +544,12 @@ export function estimatePresetDynamicActivation(
       })
     : [];
 
+  if (!liveTorque.length) {
+    return exercise.muscles.map(m => ({
+      muscleId:m.muscleId, role:m.role, weight:m.weight, rawScore:0,
+      source:'fallback', actionLabel:'当前姿态缺少有效力矩，仅显示动作教学参考',
+    }));
+  }
   const torqueByMuscle = new Map<string, number>();
   const maxTorque = liveTorque.reduce((m, item) => Math.max(m, item.rawScore), 0.001);
   for (const item of liveTorque) {
@@ -592,6 +583,7 @@ export function estimatePresetDynamicActivation(
 
   return blended
     .map((b) => ({
+      source: 'preset' as const,
       muscleId: b.id,
       role: b.meta.role,
       weight: normalized.get(b.id) ?? 0,

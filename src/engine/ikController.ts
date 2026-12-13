@@ -1,3 +1,5 @@
+import geometry from '../data/rigGeometry.json';
+import { driveSecondaryJoints, extendSkin } from './functionalRig';
 import * as THREE from 'three';
 import type {
   BodyPosturePreset,
@@ -8,7 +10,10 @@ import type {
   Vec3Tuple,
 } from '../types/anatomy';
 
+const SECONDARY = ['Lumbar','LeftClavicle','RightClavicle','LeftScapula','RightScapula'] as const;
+
 export const BONE_NAMES = [
+  ...SECONDARY,
   'RigRoot',
   'Hips',
   'Spine',
@@ -28,6 +33,11 @@ export const BONE_NAMES = [
 export type BoneName = (typeof BONE_NAMES)[number];
 
 export const BONE_PARENTS: Record<BoneName, BoneName | null> = {
+  Lumbar: 'Hips',
+  LeftClavicle: 'Spine',
+  RightClavicle: 'Spine',
+  LeftScapula: 'LeftClavicle',
+  RightScapula: 'RightClavicle',
   RigRoot: null,
   Hips: 'RigRoot',
   Spine: 'Hips',
@@ -45,32 +55,14 @@ export const BONE_PARENTS: Record<BoneName, BoneName | null> = {
 };
 
 /**
- * Exact rest local translations measured from the rigged Z-Anatomy GLB (meters, Y-up).
+ * Imported rest translations and approximate secondary pivots (metres, Y-up).
  * All rest local rotations are exact identity [0, 0, 0, 1].
  */
-export const REST_BONE_LOCAL: Record<BoneName, Vec3Tuple> = {
-  RigRoot: [0, 0, 0],
-  Hips: [0, 0.96, 0],
-  Spine: [0, 0.1151, 0],
-  Neck: [0, 0.4734, 0],
-  LeftArm: [0.1855, 0.399, -0.0084],
-  LeftForeArm: [0.0515, -0.3063, -0.0143],
-  RightArm: [-0.1855, 0.399, -0.0084],
-  RightForeArm: [-0.0515, -0.3063, -0.0143],
-  LeftUpLeg: [0.1062, -0.0486, 0.0062],
-  LeftLeg: [-0.0232, -0.4568, -0.0275],
-  LeftFoot: [-0.0053, -0.3942, 0],
-  RightUpLeg: [-0.1062, -0.0486, 0.0062],
-  RightLeg: [0.0232, -0.4568, -0.0275],
-  RightFoot: [0.0053, -0.3942, 0],
-};
+export const REST_BONE_LOCAL = geometry.rest as Record<BoneName, Vec3Tuple>;
 
-/** Wrist/palm effector offset in ForeArm local space (Left side; Right mirrors X). */
-export const LEFT_HAND_LOCAL_OFFSET: Vec3Tuple = [0.032, -0.275, 0.028];
-export const RIGHT_HAND_LOCAL_OFFSET: Vec3Tuple = [-0.032, -0.275, 0.028];
-
-/** Ground clearance from Foot ankle joint down to sole of foot (meters). */
-export const FOOT_SOLE_HEIGHT = 0.0604;
+export const LEFT_HAND_LOCAL_OFFSET = geometry.leftPalm as Vec3Tuple;
+export const RIGHT_HAND_LOCAL_OFFSET: Vec3Tuple = [-LEFT_HAND_LOCAL_OFFSET[0], LEFT_HAND_LOCAL_OFFSET[1], LEFT_HAND_LOCAL_OFFSET[2]];
+export const FOOT_SOLE_HEIGHT = geometry.soleHeight;
 
 /** Anatomical degree ROM limits for every fine-tunable joint DOF. */
 export const JOINT_DEG_LIMITS: Record<JointAngleKey, readonly [number, number]> = {
@@ -141,6 +133,25 @@ export function indexSkeletonBones(root: THREE.Object3D): SkeletonBoneMap {
     }
   });
   return map;
+}
+
+export function installSecondaryJoints(root: THREE.Object3D) {
+  const map = indexSkeletonBones(root);
+  // Bounds and pivots are calibrated to the current Y-up asset only.
+  const cage = root.getObjectByName('bone_spine_ribcage');
+  if (!(cage instanceof THREE.SkinnedMesh) || cage.geometry.getAttribute('position')?.count !== 7927) return;
+  if (!map.LeftArm || !map.RightArm || Math.abs(map.LeftArm.position.x - REST_BONE_LOCAL.LeftArm[0]) > 0.001) return;
+  if (map.Spine && map.Hips && !SECONDARY.some(name => map[name])) {
+    const joints = SECONDARY.map(name => {
+      const joint = new THREE.Bone();
+      joint.name = name;
+      joint.position.set(...REST_BONE_LOCAL[name]);
+      map[BONE_PARENTS[name]!]!.add(joint);
+      map[name] = joint;
+      return joint;
+    });
+    extendSkin(root, joints);
+  }
 }
 
 export function createVirtualSkeleton(): { root: THREE.Group; bones: SkeletonBoneMap } {
@@ -252,6 +263,7 @@ export function clampJointPose(pose: JointPoseAngles): JointPoseAngles {
 export function createRestFreePose(): FreePoseConfig {
   return {
     jointPose: createNeutralJointPose(),
+    externalForceN: 50,
     mirrorMode: true,
     pinFeet: true,
     showMidLimbHandles: true,
@@ -433,6 +445,7 @@ export function applyJointPoseToSkeleton(
     bones.RightFoot.quaternion.setFromEuler(new THREE.Euler(d2r(p.rightAnkleDeg), 0, 0, 'XYZ'));
   }
 
+  driveSecondaryJoints(bones);
   return readAllHandleWorldPositions(bones);
 }
 
@@ -562,6 +575,7 @@ export function captureFreePoseFromSkeleton(
 
   return {
     jointPose: captured,
+    externalForceN: prevConfig?.externalForceN ?? base.externalForceN,
     mirrorMode: prevConfig?.mirrorMode ?? base.mirrorMode,
     pinFeet: isHorizontal ? false : (prevConfig?.pinFeet ?? base.pinFeet),
     showMidLimbHandles: prevConfig?.showMidLimbHandles ?? base.showMidLimbHandles,

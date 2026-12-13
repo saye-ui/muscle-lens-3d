@@ -164,7 +164,7 @@ describe('Phase 3 Stretch Calculator', () => {
   it('reports neutral (~0% strain) for all 25 muscles at neutral standing pose', () => {
     const { bones } = createVirtualSkeleton();
     const stretches = computeMuscleStretches(bones);
-    expect(stretches).toHaveLength(25);
+    expect(stretches).toHaveLength(50);
     for (const item of stretches) {
       expect(Math.abs(item.strain)).toBeLessThan(0.01);
       expect(item.status).toBe('neutral');

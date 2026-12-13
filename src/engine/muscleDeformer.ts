@@ -1,9 +1,9 @@
+import { balanceBelly } from './volumeBudget';
 import * as THREE from 'three';
-import type { MuscleRole, Vec3Tuple } from '../types/anatomy';
+import type { Vec3Tuple } from '../types/anatomy';
 import {
   getRestWorldPosition,
   type BoneName,
-  type SkeletonBoneMap,
 } from './ikController';
 import { MUSCLE_ANCHORS } from './stretchCalculator';
 
@@ -40,9 +40,8 @@ export const MUSCLE_BULGE_SCALE: Record<string, number> = {
   calves: 1.12,
 };
 
-/** Realistic athletic radial displacement bounds (meters): -5.5mm stretch thinning to +9.5mm peak swell */
-export const MIN_BULGE_METERS = -0.0055;
-export const MAX_BULGE_METERS = 0.0095;
+export const MIN_BULGE_METERS = -0.0015;
+export const MAX_BULGE_METERS = 0.0015;
 
 export interface BulgeUniformHandle {
   value: number;
@@ -127,7 +126,7 @@ export interface DeltoidDomeConfig {
   pExp: number;
   /** Bind-pose Spine-space superior-lateral dome arch unit vector (left side; X mirrored for right) */
   liftDirL: Vec3Tuple;
-  /** Maximum dome lift amplitude (meters) scaled by armElev * aBellyWeight (0 at clavicle & humerus ends!) */
+  /** Maximum dome lift amplitude (meters) scaled by armElev * aDomeWeight (0 at clavicle & humerus ends!) */
   domeGain: number;
 }
 
@@ -142,21 +141,21 @@ export const DELTOID_DOME_CONFIGS: Record<string, DeltoidDomeConfig> = {
     insBone: 'LeftArm',
     pExp: 0.82,
     liftDirL: [0.32, 0.94, 0.0],
-    domeGain: 0.052,
+    domeGain: 0.014,
   },
   deltoid_posterior: {
     origBone: 'Spine',
     insBone: 'LeftArm',
     pExp: 0.65,
     liftDirL: [0.24, 0.91, -0.34],
-    domeGain: 0.058,
+    domeGain: 0.016,
   },
   deltoid_anterior: {
     origBone: 'Spine',
     insBone: 'LeftArm',
     pExp: 0.78,
     liftDirL: [0.24, 0.91, 0.34],
-    domeGain: 0.048,
+    domeGain: 0.013,
   },
 };
 
@@ -357,7 +356,7 @@ export function smoothMuscleSkinWeights(
 }
 
 /**
- * Compute and attach per-vertex `aBellyWeight` (Float32Array in [0, 1]) on a muscle BufferGeometry,
+ * Compute and attach per-vertex `aBellyWeight` (signed radial envelope in [-1, 1]) on a muscle BufferGeometry,
  * repair any inverted FBX-mirror normals, and smooth cross-joint skinning weight cliffs so GPU DQS
  * deforms smoothly around shoulder/elbow/hip/knee bends with zero Z-folding or pop-up artifacts.
  */
@@ -493,6 +492,10 @@ export function attachMuscleBellyAttribute(
     }
   }
 
+  // Keep the unsigned attachment envelope independent of the signed radial correction.
+  const domeWeights = mesh.userData.deltoidDome ? weights.slice() : new Float32Array(count);
+  geom.setAttribute('aDomeWeight', new THREE.BufferAttribute(domeWeights, 1));
+  if (skinnedMesh) mesh.userData.radialBudget = balanceBelly(geom, weights);
   const attr = new THREE.BufferAttribute(weights, 1);
   geom.setAttribute('aBellyWeight', attr);
   return attr;
@@ -636,6 +639,7 @@ export function dualQuaternionSkinPoint(
 
 const DQS_COMMON_GLSL = `#include <common>
 attribute float aBellyWeight;
+attribute float aDomeWeight;
 uniform float uBulge;
 uniform vec3 uDeltoidDomeDir;
 uniform float uDeltoidDomeGain;
@@ -745,14 +749,14 @@ const DQS_SKINNING_VERTEX_GLSL = `#ifdef USE_SKINNING
   vec3 dqPos = dqTransformPoint( dqsQr, dqsQd, skinVertex.xyz );
   if ( uDeltoidDomeGain > 0.0001 ) {
     // Orientation-invariant Pose-Space Deltoid Dome Lift:
-    // qrX = Spine rotation, qrY = Arm rotation (set by smoothMuscleSkinWeights).
+    // qrX = proximal support rotation, qrY = Arm rotation (set by smoothMuscleSkinWeights).
     // armElev = 0.0 at rest (0°), ~0.45 at 85° pull-up/press, ~0.76 at 122° overhead.
-    // Multiplied by aBellyWeight so clavicle/acromion/humerus attachments stay 100% bone-locked!
+    // Multiplied by aDomeWeight so clavicle/acromion/humerus attachments stay 100% bone-locked!
     vec3 armDownW = dqRotate( qrY, vec3( 0.0, -1.0, 0.0 ) );
     vec3 spineUpW = dqRotate( qrX, vec3( 0.0,  1.0, 0.0 ) );
     float armElev = clamp( 0.5 * ( dot( armDownW, spineUpW ) + 1.0 ), 0.0, 1.0 );
     vec3 liftW = dqRotate( qrX, uDeltoidDomeDir );
-    dqPos += liftW * ( uDeltoidDomeGain * armElev * aBellyWeight );
+    dqPos += liftW * ( uDeltoidDomeGain * armElev * aDomeWeight );
   }
   transformed = ( bindMatrixInverse * vec4( dqPos, 1.0 ) ).xyz;
 #endif`;
@@ -761,7 +765,7 @@ const DQS_SKINNING_VERTEX_GLSL = `#ifdef USE_SKINNING
  * Patch a Three.js MeshStandardMaterial vertex shader with:
  * 1) GPU Dual Quaternion Skinning (DQS — Kavan et al. SIGGRAPH 2007) replacing LBS to eliminate
  *    joint volume collapse ("candy-wrapper" / V-dent pinching).
- * 2) Pre-skinning volume-preserving muscle belly bulge strictly along bind-pose `normal`.
+ * 2) Pre-skinning volume-compensated muscle belly bulge strictly along bind-pose `normal`.
  * 3) Orientation-invariant Pose-Space Deltoid Dome Lift so abducted deltoids arch convexly over
  *    the shoulder joint instead of dipping/bending concavely while keeping ends bone-locked.
  */
@@ -775,7 +779,7 @@ export function patchMuscleVertexShaderWithDQS(vertexShader: string): string {
 }
 
 /**
- * Install GPU Dual Quaternion Skinning (DQS) + Pose-Space Deltoid Dome Lift + volume-preserving
+ * Install GPU Dual Quaternion Skinning (DQS) + Pose-Space Deltoid Dome Lift + volume-compensated
  * muscle belly bulge on a muscle material.
  */
 export function installBulgeShaderOnMaterial(
@@ -789,7 +793,7 @@ export function installBulgeShaderOnMaterial(
   const domeCfg = deltoidDome ?? DEFAULT_DOME_UNIFORM;
   const bulgeUniform: BulgeUniformHandle = { value: 0 };
   mat.userData.bulgeUniform = bulgeUniform;
-  mat.customProgramCacheKey = () => 'muscle_lens_dqs_psd_dome_v5';
+  mat.customProgramCacheKey = () => 'muscle_lens_dqs_psd_dome_v6';
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uBulge = bulgeUniform;
@@ -805,92 +809,16 @@ export function installBulgeShaderOnMaterial(
 export interface ComputeBulgeParams {
   muscleId: string;
   strain: number; // < 0 shortened, > 0 stretched (continuous)
-  activationWeight: number; // 0..100
-  role: MuscleRole | null;
-  effortFactor: number; // Continuous 0..1 rep effort envelope (ZERO step discontinuity!)
-  bulgeIntensity: number; // 0..1.8 (user slider)
+  radialBudget?: number;
+  bulgeIntensity: number;
 }
 
-/**
- * Compute C1-continuous, smooth Hill-type muscle radial displacement (meters):
- * 1) Continuous Poisson volume preservation: shortening (-strain) swells smoothly, lengthening (+strain) thins smoothly.
- * 2) Continuous active contractile tension driven by smooth `effortFactor` (0 -> peak -> 0) — NEVER steps abruptly at phase 0.5!
- */
-export function computeMuscleBulgeMeters(params: ComputeBulgeParams): number {
-  const { muscleId, strain, activationWeight, role, effortFactor, bulgeIntensity } = params;
-  if (bulgeIntensity <= 0.001) return 0;
-
-  const muscleScale = MUSCLE_BULGE_SCALE[muscleId] ?? 0.9;
-  const clampedStrain = THREE.MathUtils.clamp(strain, -0.45, 0.55);
-  const clampedEffort = THREE.MathUtils.clamp(effortFactor, 0, 1);
-
-  // 1. Continuous geometric volume preservation (shortening swells, lengthening thins)
-  const poissonBulge = -clampedStrain * 0.022;
-
-  // 2. Smooth active contractile pump (peaks continuously with effortFactor, zero phase-boundary cliff!)
-  let activeBulge = 0;
-  if (activationWeight > 0 && role) {
-    const normWeight = Math.min(1, activationWeight / 45);
-    const roleGain = role === 'primary' ? 1.0 : role === 'synergist' ? 0.65 : 0.35;
-    // Slight baseline muscle tone (0.15) + continuous ramp to full contraction (0.85 * effortFactor)
-    const smoothTone = 0.15 + 0.85 * clampedEffort;
-    activeBulge = normWeight * roleGain * smoothTone * 0.0072;
-  }
-
-  const raw = (poissonBulge + activeBulge) * muscleScale * bulgeIntensity;
-  return THREE.MathUtils.clamp(raw, MIN_BULGE_METERS, MAX_BULGE_METERS);
+/** Only geometry drives displacement. Teaching scores and animation time drive colour only. */
+export function computeMuscleBulgeMeters({muscleId,strain,radialBudget=MAX_BULGE_METERS,bulgeIntensity}:ComputeBulgeParams):number {
+  const ratio = 1 / Math.sqrt(THREE.MathUtils.clamp(1+strain,0.45,1.85)) - 1;
+  if (bulgeIntensity <= 0) return 0;
+  const strength = Math.tanh(6 * ratio * (MUSCLE_BULGE_SCALE[muscleId] ?? 0.9) * bulgeIntensity);
+  return strength * THREE.MathUtils.clamp(radialBudget, 0, MAX_BULGE_METERS);
 }
 
-export interface LineOfPullSegment {
-  muscleId: string;
-  side: 'l' | 'r';
-  originWorld: THREE.Vector3;
-  insertionWorld: THREE.Vector3;
-  length: number;
-}
-
-export function resolveMuscleLineOfPull(
-  bones: SkeletonBoneMap,
-  muscleId: string,
-  sides: Array<'l' | 'r'> = ['l', 'r'],
-): LineOfPullSegment[] {
-  const anchor = ANCHOR_BY_MUSCLE.get(muscleId);
-  if (!anchor) return [];
-
-  if (bones.RigRoot) {
-    bones.RigRoot.updateMatrixWorld(true);
-  }
-
-  const segments: LineOfPullSegment[] = [];
-  for (const side of sides) {
-    const isRight = side === 'r' && anchor.symmetric;
-    const origBoneName = isRight
-      ? mirrorBoneName(anchor.originBone)
-      : (anchor.originBone as BoneName);
-    const insBoneName = isRight
-      ? mirrorBoneName(anchor.insertionBone)
-      : (anchor.insertionBone as BoneName);
-
-    const origBone = bones[origBoneName];
-    const insBone = bones[insBoneName];
-    if (!origBone || !insBone) continue;
-
-    const origOff = isRight ? mirrorOffset(anchor.originOffset) : anchor.originOffset;
-    const insOff = isRight ? mirrorOffset(anchor.insertionOffset) : anchor.insertionOffset;
-
-    const originWorld = new THREE.Vector3(...origOff).applyMatrix4(origBone.matrixWorld);
-    const insertionWorld = new THREE.Vector3(...insOff).applyMatrix4(insBone.matrixWorld);
-    const length = originWorld.distanceTo(insertionWorld);
-    if (length < 0.02) continue;
-
-    segments.push({
-      muscleId,
-      side,
-      originWorld,
-      insertionWorld,
-      length,
-    });
-  }
-
-  return segments;
-}
+export { resolveMuscleLineOfPull } from './stretchCalculator';
