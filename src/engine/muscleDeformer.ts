@@ -120,14 +120,54 @@ export function ensureOutwardNormals(mesh: THREE.Mesh): boolean {
   return true;
 }
 
+export interface DeltoidDomeConfig {
+  origBone: BoneName;
+  insBone: BoneName;
+  /** Weight exponent (<1 keeps belly cohesive with humerus to eliminate concave boomerang dip) */
+  pExp: number;
+  /** Bind-pose Spine-space superior-lateral dome arch unit vector (left side; X mirrored for right) */
+  liftDirL: Vec3Tuple;
+  /** Maximum dome lift amplitude (meters) scaled by armElev * aBellyWeight (0 at clavicle & humerus ends!) */
+  domeGain: number;
+}
+
 /**
- * Short joint-cap muscles where a narrow weight cliff across the joint pivot causes Z-folding.
- * Full-span smoothstep redistribution keeps origin & insertion flush (<1.5mm) while eliminating folds.
+ * Short shoulder-cap muscles where a narrow weight cliff across the joint pivot causes Z-folding
+ * and pure DQS dips concavely during arm elevation. Per-head smooth weight exponents + Spine-space
+ * Pose-Space Deformation (PSD) dome lift turn concave bends into a cohesive, convex rounded shoulder cap.
  */
-const FULL_SPAN_SMOOTH_CAP_PAIRS: Record<string, [BoneName, BoneName]> = {
-  deltoid_lateral: ['Spine', 'LeftArm'],
-  deltoid_anterior: ['Spine', 'LeftArm'],
-  deltoid_posterior: ['Spine', 'LeftArm'],
+export const DELTOID_DOME_CONFIGS: Record<string, DeltoidDomeConfig> = {
+  deltoid_lateral: {
+    origBone: 'Spine',
+    insBone: 'LeftArm',
+    pExp: 0.82,
+    liftDirL: [0.32, 0.94, 0.0],
+    domeGain: 0.052,
+  },
+  deltoid_posterior: {
+    origBone: 'Spine',
+    insBone: 'LeftArm',
+    pExp: 0.65,
+    liftDirL: [0.24, 0.91, -0.34],
+    domeGain: 0.058,
+  },
+  deltoid_anterior: {
+    origBone: 'Spine',
+    insBone: 'LeftArm',
+    pExp: 0.78,
+    liftDirL: [0.24, 0.91, 0.34],
+    domeGain: 0.048,
+  },
+};
+
+export interface DeltoidDomeUniformConfig {
+  liftDir: THREE.Vector3;
+  domeGain: number;
+}
+
+const DEFAULT_DOME_UNIFORM: DeltoidDomeUniformConfig = {
+  liftDir: new THREE.Vector3(0, 1, 0),
+  domeGain: 0,
 };
 
 /**
@@ -150,9 +190,9 @@ const GAUSSIAN_SMOOTH_JOINT_MUSCLES = new Set([
 
 /**
  * Smooth abrupt cross-joint skinning weight cliffs directly on the SkinnedMesh BufferGeometry at load time:
- * - For shoulder deltoid caps: blends smoothly across the full proximal->distal span (eliminating the 3cm
- *   step-cliff that caused Z-folding under DQS while keeping clavicular/acromial/humeral attachments flush!).
- * - For long limb muscles: applies a local 1D Gaussian filter along fiber coordinate `u` (`sigma = 0.10`)
+ * - For shoulder deltoid caps: blends smoothly across the full proximal->distal span with cohesive
+ *   arm coupling (`pExp < 1`) so origin & insertion remain bone-locked (<1.5mm) while eliminating folds & dips.
+ * - For long limb muscles: applies a local 1D Gaussian filter along fiber coordinate `u` (`sigma = 0.075`)
  *   so elbow/knee/hip creases bend smoothly without pulling the muscle belly off the shaft bone.
  */
 export function smoothMuscleSkinWeights(
@@ -170,19 +210,20 @@ export function smoothMuscleSkinWeights(
   const count = skinIndexAttr.count;
   if (count !== fiberU.length || count < 4) return false;
 
-  const capPair = FULL_SPAN_SMOOTH_CAP_PAIRS[muscleId];
-  if (capPair) {
-    const origName = side === 'r' ? mirrorBoneName(capPair[0]) : capPair[0];
-    const insName = side === 'r' ? mirrorBoneName(capPair[1]) : capPair[1];
+  const capCfg = DELTOID_DOME_CONFIGS[muscleId];
+  if (capCfg) {
+    const origName = side === 'r' ? mirrorBoneName(capCfg.origBone) : capCfg.origBone;
+    const insName = side === 'r' ? mirrorBoneName(capCfg.insBone) : capCfg.insBone;
     const origIdx = skeleton.bones.findIndex((b) => b.name === origName);
     const insIdx = skeleton.bones.findIndex((b) => b.name === insName);
     if (origIdx < 0 || insIdx < 0 || origIdx === insIdx) return false;
 
     for (let i = 0; i < count; i++) {
       const u = THREE.MathUtils.clamp(fiberU[i]!, 0, 1);
-      // Smooth Hermite ramp across the full span (0.04..0.96) so origin & insertion remain bone-locked
+      // Smooth Hermite ramp across the full span (0.04..0.96) with cohesive arm coupling
       const t = THREE.MathUtils.clamp((u - 0.04) / 0.92, 0, 1);
-      const wIns = t * t * (3 - 2 * t);
+      const sm = t * t * (3 - 2 * t);
+      const wIns = Math.pow(sm, capCfg.pExp);
       const wOrig = 1 - wIns;
       skinIndexAttr.setXYZW(i, origIdx, insIdx, 0, 0);
       skinWeightAttr.setXYZW(i, wOrig, wIns, 0, 0);
@@ -337,14 +378,14 @@ export function attachMuscleBellyAttribute(
   let resolvedFromBones = false;
 
   // Prefer exact bone-weighted proximal -> distal axis for shoulder caps so u runs cleanly origin -> insertion
-  const capPair = FULL_SPAN_SMOOTH_CAP_PAIRS[muscleId];
+  const capCfg = DELTOID_DOME_CONFIGS[muscleId];
   const skinnedMesh = mesh instanceof THREE.SkinnedMesh ? mesh : null;
   const skinIndexAttr = geom.getAttribute('skinIndex');
   const skinWeightAttr = geom.getAttribute('skinWeight');
 
-  if (capPair && skinnedMesh?.skeleton && skinIndexAttr && skinWeightAttr) {
-    const origName = side === 'r' ? mirrorBoneName(capPair[0]) : capPair[0];
-    const insName = side === 'r' ? mirrorBoneName(capPair[1]) : capPair[1];
+  if (capCfg && skinnedMesh?.skeleton && skinIndexAttr && skinWeightAttr) {
+    const origName = side === 'r' ? mirrorBoneName(capCfg.origBone) : capCfg.origBone;
+    const insName = side === 'r' ? mirrorBoneName(capCfg.insBone) : capCfg.insBone;
     const origIdx = skinnedMesh.skeleton.bones.findIndex((b) => b.name === origName);
     const insIdx = skinnedMesh.skeleton.bones.findIndex((b) => b.name === insName);
     if (origIdx >= 0 && insIdx >= 0 && origIdx !== insIdx) {
@@ -430,14 +471,26 @@ export function attachMuscleBellyAttribute(
   const span = Math.max(1e-4, maxP - minP);
   const weights = new Float32Array(count);
   const fiberU = new Float32Array(count);
+  const bellyPower = capCfg ? 1.35 : 1.5;
   for (let i = 0; i < count; i++) {
     const u = THREE.MathUtils.clamp((projections[i]! - minP) / span, 0, 1);
     fiberU[i] = u;
-    weights[i] = Math.pow(Math.sin(Math.PI * u), 1.5);
+    weights[i] = Math.pow(Math.sin(Math.PI * u), bellyPower);
   }
 
   if (skinnedMesh) {
-    smoothMuscleSkinWeights(skinnedMesh, muscleId, side, fiberU);
+    const smoothed = smoothMuscleSkinWeights(skinnedMesh, muscleId, side, fiberU);
+    if (smoothed && capCfg) {
+      const dir = new THREE.Vector3(
+        side === 'r' ? -capCfg.liftDirL[0] : capCfg.liftDirL[0],
+        capCfg.liftDirL[1],
+        capCfg.liftDirL[2],
+      ).normalize();
+      mesh.userData.deltoidDome = {
+        liftDir: dir,
+        domeGain: capCfg.domeGain,
+      } satisfies DeltoidDomeUniformConfig;
+    }
   }
 
   const attr = new THREE.BufferAttribute(weights, 1);
@@ -584,6 +637,8 @@ export function dualQuaternionSkinPoint(
 const DQS_COMMON_GLSL = `#include <common>
 attribute float aBellyWeight;
 uniform float uBulge;
+uniform vec3 uDeltoidDomeDir;
+uniform float uDeltoidDomeGain;
 #ifdef USE_SKINNING
 void mat4ToDQ( mat4 m, out vec4 qr, out vec4 qd ) {
   vec3 c0 = m[0].xyz;
@@ -688,6 +743,17 @@ transformed += restBulgeNormal * ( uBulge * aBellyWeight );`;
 const DQS_SKINNING_VERTEX_GLSL = `#ifdef USE_SKINNING
   vec4 skinVertex = bindMatrix * vec4( transformed, 1.0 );
   vec3 dqPos = dqTransformPoint( dqsQr, dqsQd, skinVertex.xyz );
+  if ( uDeltoidDomeGain > 0.0001 ) {
+    // Orientation-invariant Pose-Space Deltoid Dome Lift:
+    // qrX = Spine rotation, qrY = Arm rotation (set by smoothMuscleSkinWeights).
+    // armElev = 0.0 at rest (0°), ~0.45 at 85° pull-up/press, ~0.76 at 122° overhead.
+    // Multiplied by aBellyWeight so clavicle/acromion/humerus attachments stay 100% bone-locked!
+    vec3 armDownW = dqRotate( qrY, vec3( 0.0, -1.0, 0.0 ) );
+    vec3 spineUpW = dqRotate( qrX, vec3( 0.0,  1.0, 0.0 ) );
+    float armElev = clamp( 0.5 * ( dot( armDownW, spineUpW ) + 1.0 ), 0.0, 1.0 );
+    vec3 liftW = dqRotate( qrX, uDeltoidDomeDir );
+    dqPos += liftW * ( uDeltoidDomeGain * armElev * aBellyWeight );
+  }
   transformed = ( bindMatrixInverse * vec4( dqPos, 1.0 ) ).xyz;
 #endif`;
 
@@ -696,6 +762,8 @@ const DQS_SKINNING_VERTEX_GLSL = `#ifdef USE_SKINNING
  * 1) GPU Dual Quaternion Skinning (DQS — Kavan et al. SIGGRAPH 2007) replacing LBS to eliminate
  *    joint volume collapse ("candy-wrapper" / V-dent pinching).
  * 2) Pre-skinning volume-preserving muscle belly bulge strictly along bind-pose `normal`.
+ * 3) Orientation-invariant Pose-Space Deltoid Dome Lift so abducted deltoids arch convexly over
+ *    the shoulder joint instead of dipping/bending concavely while keeping ends bone-locked.
  */
 export function patchMuscleVertexShaderWithDQS(vertexShader: string): string {
   return vertexShader
@@ -707,21 +775,26 @@ export function patchMuscleVertexShaderWithDQS(vertexShader: string): string {
 }
 
 /**
- * Install GPU Dual Quaternion Skinning (DQS) + volume-preserving muscle belly bulge on a muscle material.
+ * Install GPU Dual Quaternion Skinning (DQS) + Pose-Space Deltoid Dome Lift + volume-preserving
+ * muscle belly bulge on a muscle material.
  */
 export function installBulgeShaderOnMaterial(
   mat: THREE.MeshStandardMaterial,
+  deltoidDome?: DeltoidDomeUniformConfig,
 ): BulgeUniformHandle {
   if (mat.userData.bulgeUniform) {
     return mat.userData.bulgeUniform as BulgeUniformHandle;
   }
 
+  const domeCfg = deltoidDome ?? DEFAULT_DOME_UNIFORM;
   const bulgeUniform: BulgeUniformHandle = { value: 0 };
   mat.userData.bulgeUniform = bulgeUniform;
-  mat.customProgramCacheKey = () => 'muscle_lens_dqs_smooth_bulge_v4';
+  mat.customProgramCacheKey = () => 'muscle_lens_dqs_psd_dome_v5';
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uBulge = bulgeUniform;
+    shader.uniforms.uDeltoidDomeDir = { value: domeCfg.liftDir.clone() };
+    shader.uniforms.uDeltoidDomeGain = { value: domeCfg.domeGain };
     shader.vertexShader = patchMuscleVertexShaderWithDQS(shader.vertexShader);
   };
 
