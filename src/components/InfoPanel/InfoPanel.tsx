@@ -62,14 +62,16 @@ export function InfoPanel() {
 
   // Build active display rows based on mode (Preset Static vs Preset Dynamic vs Free Pose Torque)
   const useLiveRows =
-    (appMode === 'free_pose' || weightDisplayMode === 'dynamic') && liveActivations.length > 0;
+    appMode === 'free_pose' || weightDisplayMode === 'dynamic';
 
   const displayRows: DisplayMuscleRow[] = useLiveRows
     ? liveActivations.map((a) => ({
         muscleId: a.muscleId,
         role: a.role,
         weight: a.weight,
-        actionDesc: a.actionLabel,
+        actionDesc: a.sideWeights
+          ? `${a.actionLabel} · 左 ${a.sideWeights.l.toFixed(1)}% / 右 ${a.sideWeights.r.toFixed(1)}%`
+          : a.actionLabel,
       }))
     : exercise.muscles.map((m) => ({
         muscleId: m.muscleId,
@@ -156,10 +158,10 @@ export function InfoPanel() {
                     ? 'bg-emerald-500/25 text-emerald-200'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
-                title="按当前帧关节力矩 (τ = r × F) 实时动态分配发力占比"
+                title="结合动作参考权重和当前姿态估算相对参与程度"
               >
                 <Activity className="w-3 h-3" />
-                <span>实时占比</span>
+                <span>动态教学</span>
               </button>
             </div>
           )}
@@ -189,14 +191,17 @@ export function InfoPanel() {
         {/* Main Analysis Section: Activation View vs Stretch View */}
         {analysisViewMode === 'activation' ? (
           <>
+            {useLiveRows && (liveActivations.length === 0 || liveActivations[0]?.source === 'fallback') && (
+              <p className="text-xs text-amber-200">{liveActivations.length ? '当前姿态缺少有效力矩，仅显示动作教学参考。' : '当前没有可用的肌群评分。'}</p>
+            )}
             {/* Role Stacked Bar */}
             <div>
               <div className="flex items-center justify-between text-xs mb-2 gap-2 flex-wrap">
                 <span className="font-semibold text-slate-200">
                   {appMode === 'free_pose'
-                    ? '实时力矩推导结构（τ = r × F）'
+                    ? '姿态教学权重'
                     : weightDisplayMode === 'dynamic'
-                      ? '当前相位实时发力结构'
+                      ? liveActivations[0]?.source === 'fallback' ? '动作教学参考' : '动态教学权重'
                       : '参与肌群发力结构'}
                 </span>
                 <div className="flex items-center gap-3 text-[11px] text-slate-400">
@@ -361,7 +366,7 @@ export function InfoPanel() {
 
                   return (
                     <button
-                      key={item.muscleId}
+                      key={`${item.muscleId}_${item.side}`}
                       type="button"
                       onMouseEnter={() => setHoveredMuscle(item.muscleId)}
                       onMouseLeave={() => {
@@ -381,7 +386,7 @@ export function InfoPanel() {
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="font-semibold text-sm text-slate-100 truncate">
-                            {muscle.name}
+                            {item.side === 'l' ? '左' : '右'} · {muscle.name}
                           </span>
                           {isDeep && (
                             <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/25 text-sky-300 text-[10px] font-medium">
@@ -432,7 +437,7 @@ export function InfoPanel() {
             <label
               htmlFor="muscle-bulge-slider"
               className="font-medium text-slate-300"
-              title="体积守恒肌腹形变：缩短发力时肌腹鼓胀出峰，拉长时泊松效应收细拉平（设为 0% 可对比传统蒙皮）"
+              title="调节局部形变，设为 0% 可关闭肌腹附加位移"
             >
               肌腹收缩形变
             </label>
@@ -499,10 +504,10 @@ export function InfoPanel() {
             <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-slate-500" />
             <p>
               {analysisViewMode === 'stretch'
-                ? '拉伸/缩短百分比基于解剖起止点骨骼锚点相对自然立正态的实时距离应变率 (L - L0) / L0 估算，用于直观教学参考。'
+                ? '左右肌肉分别计算，百分比表示肌肉路径长度相对中立站姿的变化。'
                 : appMode === 'free_pose' || weightDisplayMode === 'dynamic'
-                  ? '实时发力占比基于全运动链逆动力学力矩 τ = r × F 推导并归一化至 100%，实际肌电激活随握距、速度及神经募集存在个体差异。'
-                  : '参与比例为标准动作教学参考权重（总计 100%），点击上方「实时占比」可切换为随动作行程动态计算的实时力矩权重。'}
+                  ? '百分比表示相对教学权重。自由摆姿采用受力与姿态规则，预设动作还结合动作表和播放阶段。数值不代表实测肌电或肌肉张力。'
+                  : '当前显示动作教学参考权重，选择「动态教学」可查看随姿态变化的估算。'}
             </p>
           </div>
         </div>

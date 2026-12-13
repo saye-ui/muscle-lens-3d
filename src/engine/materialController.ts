@@ -7,6 +7,7 @@ import type {
   LiveMuscleActivation,
   LiveMuscleStretch,
   MuscleRole,
+  Side,
 } from '../types/anatomy';
 import type { IndexedAnatomyScene } from './meshValidator';
 import { computeMuscleBulgeMeters, type BulgeUniformHandle } from './muscleDeformer';
@@ -108,24 +109,13 @@ export function syncAnatomyMaterials(
   const bulgeSmoothing =
     deltaSec !== undefined ? 1 - Math.exp(-Math.min(deltaSec, 0.05) * 12) : 1;
 
-  const activeById = new Map<string, { role: MuscleRole; weight: number }>();
-  if (liveActivations && liveActivations.length > 0) {
-    for (const item of liveActivations) {
-      activeById.set(item.muscleId, { role: item.role, weight: item.weight });
-    }
-  } else {
-    for (const activation of exercise.muscles) {
-      activeById.set(activation.muscleId, {
-        role: activation.role,
-        weight: activation.weight,
-      });
-    }
-  }
+  const activeById = new Map<string, { role: MuscleRole; weight: number; sideWeights?: Record<Side, number> }>();
+  for (const item of liveActivations ?? exercise.muscles) activeById.set(item.muscleId, item);
 
   const stretchById = new Map<string, LiveMuscleStretch>();
   if (liveStretches) {
     for (const item of liveStretches) {
-      stretchById.set(item.muscleId, item);
+      stretchById.set(`${item.muscleId}_${item.side}`, item);
     }
   }
 
@@ -149,20 +139,17 @@ export function syncAnatomyMaterials(
   for (const [muscleId, meshes] of indexed.muscleMeshesById.entries()) {
     const muscleDef = MUSCLE_BY_ID[muscleId];
     const isSuperficial = muscleDef?.layer === 'superficial';
-    const activation = activeById.get(muscleId);
-    const stretch = stretchById.get(muscleId);
+    const group = activeById.get(muscleId);
     const isFocused = hoveredMuscleId === muscleId || selectedMuscleId === muscleId;
-
-    const targetBulge = computeMuscleBulgeMeters({
-      muscleId,
-      strain: stretch?.strain ?? 0,
-      activationWeight: activation?.weight ?? 0,
-      role: activation?.role ?? null,
-      effortFactor: smoothEffort,
-      bulgeIntensity,
-    });
-
     for (const mesh of meshes) {
+      const side = mesh.userData.muscleSide as Side;
+      const stretch = stretchById.get(`${muscleId}_${side}`);
+      const weight = group?.sideWeights?.[side] ?? group?.weight ?? 0;
+      const activation = group && weight > 0 ? {role:group.role,weight} : undefined;
+      const targetBulge = computeMuscleBulgeMeters({
+        muscleId, strain:stretch?.strain ?? 0,
+        radialBudget:mesh.userData.radialBudget, bulgeIntensity,
+      });
       const mat = mesh.material as THREE.MeshStandardMaterial;
       const bulgeUniform = mat.userData.bulgeUniform as BulgeUniformHandle | undefined;
       let currentBulge = targetBulge;

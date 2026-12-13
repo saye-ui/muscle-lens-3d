@@ -133,7 +133,10 @@ export interface ExerciseLoadProfile {
   gripBias?: 'neutral' | 'supinated' | 'pronated';
 }
 
+export type Side = 'l' | 'r';
+
 export interface LiveMuscleStretch {
+  side: Side;
   muscleId: string;
   strain: number;
   status: MuscleStretchStatus;
@@ -142,6 +145,8 @@ export interface LiveMuscleStretch {
 }
 
 export interface LiveMuscleActivation {
+  source: 'rules' | 'preset' | 'fallback';
+  sideWeights?: Record<Side, number>;
   muscleId: string;
   role: MuscleRole;
   weight: number;
@@ -205,6 +210,7 @@ export interface JointPoseAngles {
 export type JointAngleKey = Exclude<keyof JointPoseAngles, 'rootPos' | 'hipsPos'>;
 
 export interface FreePoseConfig {
+  externalForceN: number;
   jointPose: JointPoseAngles;
   mirrorMode: boolean;
   pinFeet: boolean;

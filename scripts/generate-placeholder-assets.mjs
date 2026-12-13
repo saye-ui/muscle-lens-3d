@@ -1,3 +1,4 @@
+import { bakeContacts } from './contactConstraints.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -839,46 +840,6 @@ function defaultPose() {
   return pose;
 }
 
-// Exact Z-Anatomy lower-limb rest offsets for FK ground-contact solving
-const Z_LEG_OFFSETS = {
-  LeftUpLeg: new THREE.Vector3(0.106, -0.049, 0.006),
-  LeftLeg: new THREE.Vector3(-0.023, -0.456, -0.027),
-  LeftFoot: new THREE.Vector3(-0.005, -0.395, 0.0),
-};
-
-function solveStandingGroundY(p) {
-  const mRoot = new THREE.Matrix4().compose(
-    new THREE.Vector3(...p.RigRoot.pos),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(...p.RigRoot.rot, 'XYZ')),
-    new THREE.Vector3(1, 1, 1),
-  );
-  const mHips = new THREE.Matrix4().compose(
-    new THREE.Vector3(...p.Hips.pos),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(...p.Hips.rot, 'XYZ')),
-    new THREE.Vector3(1, 1, 1),
-  );
-  const mUp = new THREE.Matrix4().compose(
-    Z_LEG_OFFSETS.LeftUpLeg,
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(...p.LeftUpLeg.rot, 'XYZ')),
-    new THREE.Vector3(1, 1, 1),
-  );
-  const mLeg = new THREE.Matrix4().compose(
-    Z_LEG_OFFSETS.LeftLeg,
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(...p.LeftLeg.rot, 'XYZ')),
-    new THREE.Vector3(1, 1, 1),
-  );
-  const mFoot = new THREE.Matrix4().compose(
-    Z_LEG_OFFSETS.LeftFoot,
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(...p.LeftFoot.rot, 'XYZ')),
-    new THREE.Vector3(1, 1, 1),
-  );
-  const worldFoot = mRoot.multiply(mHips).multiply(mUp).multiply(mLeg).multiply(mFoot);
-  const heel = new THREE.Vector3(0, -0.06, -0.03).applyMatrix4(worldFoot);
-  const ball = new THREE.Vector3(0, -0.06, 0.11).applyMatrix4(worldFoot);
-  const lowestY = Math.min(heel.y, ball.y);
-  p.Hips.pos[1] -= lowestY;
-}
-
 const EXERCISE_POSE_EVALUATORS = {
   barbell_back_squat(phase) {
     const p = defaultPose();
@@ -902,7 +863,6 @@ const EXERCISE_POSE_EVALUATORS = {
     p.LeftForeArm.rot = [-1.72, 0, 0];
     p.RightForeArm.rot = [-1.72, 0, 0];
 
-    solveStandingGroundY(p);
     return p;
   },
 
@@ -948,14 +908,13 @@ const EXERCISE_POSE_EVALUATORS = {
     p.LeftArm.rot = [-hinge * 0.94, 0, 0.05];
     p.RightArm.rot = [-hinge * 0.94, 0, -0.05];
 
-    solveStandingGroundY(p);
     return p;
   },
 
   lat_pulldown(phase) {
     const p = defaultPose();
     const t = repDepth(phase);
-    // Slight thoracic extension chest-up; scapular-plane wide V-grip capped at physiological ~126 deg GH elevation
+    p.gripBend = t;
     p.Spine.rot = [-0.10 - t * 0.08, 0, 0];
     p.LeftArm.rot = [-0.42 + t * 0.32, 0, 2.20 - t * 1.52];
     p.RightArm.rot = [-0.42 + t * 0.32, 0, -(2.20 - t * 1.52)];
@@ -985,14 +944,13 @@ const EXERCISE_POSE_EVALUATORS = {
     p.LeftForeArm.rot = [-0.10 - t * 1.42, 0, 0];
     p.RightForeArm.rot = [-0.10 - t * 1.42, 0, 0];
 
-    solveStandingGroundY(p);
     return p;
   },
 
   overhead_press(phase) {
     const p = defaultPose();
     const t = repDepth(phase);
-    // Scapular-plane press from rack (~62 deg) to physiological overhead lockout (~130 deg)
+    p.gripBend = 1 - t;
     p.Spine.rot = [-0.04, 0, 0];
     p.LeftArm.rot = [-0.36 - t * 0.12, 0, 1.08 + t * 1.18];
     p.RightArm.rot = [-0.36 - t * 0.12, 0, -(1.08 + t * 1.18)];
@@ -1049,7 +1007,6 @@ const EXERCISE_POSE_EVALUATORS = {
     p.LeftArm.rot = [-t * 1.08, 0, 0.05];
     p.RightArm.rot = [-t * 1.08, 0, -0.05];
 
-    solveStandingGroundY(p);
     return p;
   },
 
@@ -1093,7 +1050,6 @@ const EXERCISE_POSE_EVALUATORS = {
     p.RightFoot.rot = [t * 0.48, 0, 0];
     p.LeftArm.rot = [0, 0, 0.12];
     p.RightArm.rot = [0, 0, -0.12];
-    solveStandingGroundY(p);
     return p;
   },
 };
@@ -1105,7 +1061,7 @@ async function buildAnimationClip(io, exerciseId, evaluator) {
   const nodes = createSkeletonNodes(doc, scene);
   const animation = doc.createAnimation(exerciseId);
 
-  const STEPS = 32;
+  const STEPS = ['lat_pulldown', 'overhead_press'].includes(exerciseId) ? 96 : 32;
   const times = new Float32Array(STEPS + 1);
   for (let i = 0; i <= STEPS; i++) {
     times[i] = i / STEPS;
@@ -1121,6 +1077,8 @@ async function buildAnimationClip(io, exerciseId, evaluator) {
   for (let i = 0; i <= STEPS; i++) {
     sampledPoses.push(evaluator(times[i]));
   }
+
+  bakeContacts(exerciseId, sampledPoses);
 
   const euler = new THREE.Euler();
   const quat = new THREE.Quaternion();
@@ -1213,7 +1171,7 @@ function copyDracoDecoders() {
 async function main() {
   const animationsOnly = process.argv.includes('--animations-only');
   fs.mkdirSync(ANIMATIONS_DIR, { recursive: true });
-  copyDracoDecoders();
+  if (!animationsOnly) copyDracoDecoders();
 
   const io = new NodeIO()
     .registerExtensions([KHRDracoMeshCompression])

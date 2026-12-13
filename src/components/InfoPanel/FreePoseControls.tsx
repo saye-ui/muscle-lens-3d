@@ -1,3 +1,4 @@
+import { MUSCLE_BY_ID } from '../../data/catalog';
 import { useState } from 'react';
 import {
   ArrowDown,
@@ -129,6 +130,8 @@ export function FreePoseControls() {
   const analysisViewMode = useAppStore((s) => s.analysisViewMode);
 
   const setLoadPoint = useAppStore((s) => s.setLoadPoint);
+  const elbows = useAppStore(s=>s.elbows);
+  const setExternalForce = useAppStore(s=>s.setExternalForce);
   const setForceDirection = useAppStore((s) => s.setForceDirection);
   const setJointAngle = useAppStore((s) => s.setJointAngle);
   const nudgeJointAngle = useAppStore((s) => s.nudgeJointAngle);
@@ -309,7 +312,7 @@ export function FreePoseControls() {
         >
           <span className="flex items-center gap-1.5">
             <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
-            <span>精细关节角度调节（14 骨全自由度 · ±1° 微调）</span>
+            <span>精细关节角度调节（±1° 微调）</span>
           </span>
           {fineOpen ? (
             <ChevronUp className="w-4 h-4 text-slate-400" />
@@ -614,6 +617,31 @@ export function FreePoseControls() {
               );
             })}
           </div>
+
+          {freePose.loadPoint.includes('hand') && (
+            <div className="space-y-2 text-xs text-slate-300">
+              <label className="flex items-center gap-2">
+                总外力
+                <input type="range" aria-label="总外力（牛顿）" className="min-w-0 flex-1 accent-rose-400" min={0} max={300} step={5}
+                  value={freePose.externalForceN} onChange={e=>setExternalForce(Number(e.target.value))} />
+                <span className="tabular-nums">{freePose.externalForceN} N</span>
+              </label>
+              {elbows.map(result=>(
+                <details key={result.side}>
+                  <summary className="cursor-pointer text-sky-200">
+                    {result.side==='l'?'左':'右'}肘所需{result.requiredNm>=0?'屈':'伸'}力矩 {Math.abs(result.requiredNm).toFixed(2)} N·m
+                    {Math.abs(result.residualNm)>0.01 && <span className="text-amber-300"> · 模型未平衡</span>}
+                  </summary>
+                  {result.muscles.map(m=>(<div key={m.muscleId} className="mt-1 flex flex-wrap justify-between gap-1">
+                    <span>{MUSCLE_BY_ID[m.muscleId]?.name}</span>
+                    <span>张力 {m.tensionN.toFixed(1)} N · 激活 {(m.activation*100).toFixed(0)}%</span>
+                  </div>))}
+                  <div>未平衡力矩 {Math.abs(result.residualNm).toFixed(2)} N·m</div>
+                </details>
+              ))}
+              <p className="text-[11px] text-slate-400">静态肘部示例仅计手部外力，选择双手时平分负荷。展开查看按假设肌力上限估算的结果，不含自重与惯性。</p>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-1.5">
             {FORCE_DIR_PRESETS.map((preset) => {

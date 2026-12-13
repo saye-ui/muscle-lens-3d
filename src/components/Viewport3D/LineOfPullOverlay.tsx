@@ -10,7 +10,7 @@ interface LineOfPullOverlayProps {
   bonesRef: MutableRefObject<SkeletonBoneMap>;
 }
 
-const MAX_SLOTS = 4; // Up to 2 bilateral muscles (4 segments) rendered cleanly without clutter
+const MAX_SLOTS = 8; // Two bilateral paths with up to two segments each.
 const UP_VEC = new THREE.Vector3(0, 1, 0);
 const _dir = new THREE.Vector3();
 const _mid = new THREE.Vector3();
@@ -68,8 +68,7 @@ export function LineOfPullOverlay({ bonesRef }: LineOfPullOverlayProps) {
     if (focused) {
       targetMuscles.push(focused);
     } else if (
-      (state.appMode === 'free_pose' || state.weightDisplayMode === 'dynamic') &&
-      state.liveActivations.length > 0
+      state.appMode === 'free_pose' || state.weightDisplayMode === 'dynamic'
     ) {
       for (const act of state.liveActivations) {
         if (act.role === 'primary' && targetMuscles.length < 2) {
@@ -98,7 +97,10 @@ export function LineOfPullOverlay({ bonesRef }: LineOfPullOverlayProps) {
       else if (state.freePose.loadPoint === 'right_hand') sides = ['r'];
     }
 
-    const segments = targetMuscles.flatMap((mid) => resolveMuscleLineOfPull(bones, mid, sides));
+    const segments = targetMuscles.flatMap(mid => resolveMuscleLineOfPull(bones, mid, sides))
+      .flatMap(({points}) => points.slice(1).map((insertionWorld,i) => ({
+        isOrigin:i===0, isInsertion:i===points.length-2, originWorld:points[i]!, insertionWorld, length:points[i]!.distanceTo(insertionWorld),
+      })));
 
     const flowA = clockRef.current; // 0 -> 1 sliding from insertion toward origin
     const flowB = (clockRef.current + 0.5) % 1;
@@ -121,9 +123,11 @@ export function LineOfPullOverlay({ bonesRef }: LineOfPullOverlayProps) {
       _quat.setFromUnitVectors(UP_VEC, _dir);
 
       if (slot.originNode) {
+        slot.originNode.visible = seg.isOrigin;
         slot.originNode.position.copy(seg.originWorld);
       }
       if (slot.insertionNode) {
+        slot.insertionNode.visible = seg.isInsertion;
         slot.insertionNode.position.copy(seg.insertionWorld);
       }
       if (slot.shaft) {

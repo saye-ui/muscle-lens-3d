@@ -1,3 +1,4 @@
+import { installSecondaryJoints } from './ikController';
 import * as THREE from 'three';
 import type { MeshValidationReport } from '../types/anatomy';
 import {
@@ -113,6 +114,8 @@ export function indexAndValidateScene(
     unmatchedMeshNames.push(name || '(unnamed_mesh)');
   });
 
+  // Apply secondary influences after smoothing the original imported weights.
+  installSecondaryJoints(root);
   const matchedMuscleIds = Array.from(muscleMeshesById.keys()).sort();
   const missingMuscleIds = knownMuscleIds
     .filter((id) => !muscleMeshesById.has(id.toLowerCase()))
